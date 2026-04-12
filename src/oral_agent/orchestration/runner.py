@@ -15,6 +15,7 @@ def run_turn(
     settings: Settings | None = None,
     event_callback: EventCallback | None = None,
 ) -> ConversationState:
+    """Run one turn of the multi-agent workflow with an optional streaming event callback."""
     client = DashScopeClient(settings) if settings is not None else None
     agents = build_agents(client)
     graph = build_graph(agents, event_callback)

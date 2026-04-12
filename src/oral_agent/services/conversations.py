@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -31,6 +31,8 @@ class ConversationSession:
 
 
 class ConversationService:
+    """Store in-memory conversation state and fan out SSE events by turn."""
+
     def __init__(self, settings: Settings):
         self.settings = settings
         self.sessions: dict[str, ConversationSession] = {}
@@ -77,26 +79,53 @@ class ConversationService:
         session.processing = True
         turn = Turn(turn_id=str(uuid4()), user_message=message)
         session.turns.append(turn)
-        self.broadcast(conversation_id, _system_event(turn.turn_id, "update", "已接收你的问题，正在启动多智能体问诊流程。", {}))
+        self.broadcast(
+            conversation_id,
+            _system_event(turn.turn_id, "update", "已接收你的问题，正在启动多智能体问诊流程。", {}),
+        )
         loop = asyncio.get_running_loop()
         asyncio.create_task(self._process_turn(loop, session, turn, message))
 
-    async def _process_turn(self, loop: asyncio.AbstractEventLoop, session: ConversationSession, turn: Turn, message: str) -> None:
+    async def _process_turn(
+        self,
+        loop: asyncio.AbstractEventLoop,
+        session: ConversationSession,
+        turn: Turn,
+        message: str,
+    ) -> None:
+        # Attach the turn id once here so every downstream agent event can be grouped in the UI.
         def callback(event: TraceEvent) -> None:
             event["turn_id"] = turn.turn_id
             loop.call_soon_threadsafe(self.broadcast, session.id, event)
 
         try:
-            result = await asyncio.to_thread(run_turn, message, session.messages, session.slots, self.settings, callback)
+            result = await asyncio.to_thread(
+                run_turn,
+                message,
+                session.messages,
+                session.slots,
+                self.settings,
+                callback,
+            )
             assistant_message = result.get("final_answer", "")
-            session.messages.extend([
-                {"role": "user", "content": message},
-                {"role": "assistant", "content": assistant_message},
-            ])
+            session.messages.extend(
+                [
+                    {"role": "user", "content": message},
+                    {"role": "assistant", "content": assistant_message},
+                ]
+            )
             session.slots = result.get("slots", session.slots)
             session.last_state = result
             turn.assistant_message = assistant_message
-            self.broadcast(session.id, _system_event(turn.turn_id, "complete", "本轮问诊已完成，正在展示最终回复。", {"final_answer": assistant_message}))
+            self.broadcast(
+                session.id,
+                _system_event(
+                    turn.turn_id,
+                    "complete",
+                    "本轮问诊已完成，正在展示最终回复。",
+                    {"final_answer": assistant_message},
+                ),
+            )
         except Exception as exc:
             self.broadcast(session.id, _system_event(turn.turn_id, "error", f"问诊流程执行失败：{exc}", {}))
         finally:

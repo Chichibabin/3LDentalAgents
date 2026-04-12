@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createConversation, fetchState, openEventStream, sendMessage } from '../api/client'
 
 function buildTurnsFromState(state) {
@@ -64,6 +64,7 @@ export function useConversation() {
   }
 
   useEffect(() => {
+    // Create one fresh session on first load so the UI can start streaming immediately.
     newConversation().catch((err) => setError(err.message))
     return () => {
       if (eventSourceRef.current) eventSourceRef.current.close()

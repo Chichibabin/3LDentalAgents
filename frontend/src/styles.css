@@ -25,9 +25,7 @@ button, textarea { font: inherit; }
   margin-bottom: 18px; padding: 18px 22px; background: rgba(255,255,255,0.45); border: 1px solid rgba(255,255,255,0.42); border-radius: 28px;
 }
 .header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.conversation-meta { display: flex; flex-direction: column; gap: 4px; }
-.conversation-meta code { font-family: 'IBM Plex Mono', monospace; font-size: 12px; max-width: 220px; word-break: break-all; }
-.meta-label, .eyebrow { color: var(--accent); text-transform: uppercase; letter-spacing: 0.14em; font-size: 12px; }
+.eyebrow { color: var(--accent); text-transform: uppercase; letter-spacing: 0.14em; font-size: 12px; }
 h1, h2 { margin: 0; font-family: 'Noto Serif SC', serif; }
 .muted, .disclaimer { color: var(--muted); }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; }
@@ -58,7 +56,10 @@ button { background: var(--accent); color: white; }
 .event-card { background: rgba(255,255,255,0.74); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
 .event-card-head { display: flex; justify-content: space-between; color: var(--accent); margin-bottom: 8px; }
 .event-card p { margin: 0; line-height: 1.5; }
-.event-card pre, .summary-content pre { margin: 10px 0 0; padding: 12px; border-radius: 12px; background: rgba(32, 29, 24, 0.05); font-family: 'IBM Plex Mono', monospace; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+.event-card pre, .summary-content pre {
+  margin: 10px 0 0; padding: 12px; border-radius: 12px; background: rgba(32, 29, 24, 0.05);
+  font-family: 'IBM Plex Mono', monospace; font-size: 12px; white-space: pre-wrap; word-break: break-word;
+}
 .composer { margin-top: 18px; }
 textarea {
   width: 100%; min-height: 124px; resize: vertical; border-radius: 20px; border: 1px solid var(--line); padding: 16px; background: rgba(255,255,255,0.82);

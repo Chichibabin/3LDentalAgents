@@ -1,7 +1,7 @@
 export function DeveloperModeToggle({ enabled, onChange }) {
   return (
     <button className={`dev-toggle ${enabled ? 'enabled' : ''}`} onClick={() => onChange(!enabled)} type="button">
-      开发者模式 {enabled ? 'ON' : 'OFF'}
+      {enabled ? '关闭调试信息' : '显示调试信息'}
     </button>
   )
 }

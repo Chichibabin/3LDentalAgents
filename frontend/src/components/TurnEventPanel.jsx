@@ -1,7 +1,7 @@
 function formatReadableEvent(event) {
-  const lead = event.title ? `${event.title}` : event.agent
-  const next = event.next_action ? ` 下一步：${event.next_action}` : ''
-  return `${lead}：${event.message}${next}`
+  const parts = [event.title || event.agent, event.message]
+  if (event.next_action) parts.push(`下一步：${event.next_action}`)
+  return parts.join('。')
 }
 
 export function TurnEventPanel({ turn, developerMode, onToggle }) {
@@ -10,10 +10,10 @@ export function TurnEventPanel({ turn, developerMode, onToggle }) {
     <div className={`turn-event-panel ${turn.collapsed ? 'collapsed' : ''}`}>
       <button type="button" className="turn-event-header" onClick={() => onToggle(turn.turn_id)}>
         <div>
-          <span className="event-kicker">智能体工作流</span>
-          <strong>{completed ? '本轮过程已完成并自动折叠' : '正在实时执行中'}</strong>
+          <span className="event-kicker">处理过程</span>
+          <strong>{completed ? '本轮处理过程已收起' : '系统正在处理这条问题'}</strong>
         </div>
-        <span>{turn.collapsed ? '展开' : '收起'}</span>
+        <span>{turn.collapsed ? '展开详情' : '收起详情'}</span>
       </button>
       {!turn.collapsed && (
         <div className="turn-event-body">

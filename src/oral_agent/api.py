@@ -16,6 +16,7 @@ class MessageRequest(BaseModel):
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    """Create the backend API used by the standalone React frontend."""
     app_settings = settings or load_settings()
     service = ConversationService(app_settings)
     app = FastAPI(title="Oral Agent API")
@@ -68,7 +69,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         async def event_stream():
             try:
-                yield _format_sse({"agent": "System", "phase": "start", "title": "系统状态", "message": "事件流已连接。", "payload": {}, "turn_id": "", "next_action": "", "timestamp": ""})
+                yield _format_sse(
+                    {
+                        "agent": "System",
+                        "phase": "start",
+                        "title": "系统状态",
+                        "message": "事件流已连接。",
+                        "payload": {},
+                        "turn_id": "",
+                        "next_action": "",
+                        "timestamp": "",
+                    }
+                )
                 while True:
                     event = await queue.get()
                     yield _format_sse(event)
