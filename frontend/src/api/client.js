@@ -55,6 +55,14 @@ export async function createConversation(token) {
   return readJson(response, '创建会话失败')
 }
 
+export async function deleteConversation(token, conversationId) {
+  const response = await fetch(`${API_BASE}/api/conversations/${conversationId}`, {
+    method: 'DELETE',
+    headers: buildHeaders(token),
+  })
+  return readJson(response, '删除会话失败')
+}
+
 export async function sendMessage(token, conversationId, message) {
   const response = await fetch(`${API_BASE}/api/conversations/${conversationId}/messages`, {
     method: 'POST',

@@ -25,9 +25,10 @@ class Storage:
 
     def _init_db(self) -> None:
         with self._connect() as connection:
+            connection.execute("PRAGMA journal_mode=WAL;")
+            connection.execute("PRAGMA foreign_keys=ON;")
             connection.executescript(
                 """
-                PRAGMA journal_mode=WAL;
                 CREATE TABLE IF NOT EXISTS users (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     username TEXT NOT NULL UNIQUE,
@@ -38,7 +39,7 @@ class Storage:
                     token TEXT PRIMARY KEY,
                     user_id INTEGER NOT NULL,
                     created_at TEXT NOT NULL,
-                    FOREIGN KEY(user_id) REFERENCES users(id)
+                    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
                 );
                 CREATE TABLE IF NOT EXISTS conversations (
                     id TEXT PRIMARY KEY,
@@ -48,7 +49,7 @@ class Storage:
                     last_state_json TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
-                    FOREIGN KEY(user_id) REFERENCES users(id)
+                    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
                 );
                 CREATE TABLE IF NOT EXISTS turns (
                     turn_id TEXT PRIMARY KEY,
@@ -58,7 +59,7 @@ class Storage:
                     status TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
-                    FOREIGN KEY(conversation_id) REFERENCES conversations(id)
+                    FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
                 );
                 CREATE TABLE IF NOT EXISTS messages (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -67,7 +68,7 @@ class Storage:
                     role TEXT NOT NULL,
                     content TEXT NOT NULL,
                     created_at TEXT NOT NULL,
-                    FOREIGN KEY(conversation_id) REFERENCES conversations(id)
+                    FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
                 );
                 CREATE TABLE IF NOT EXISTS events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -80,7 +81,7 @@ class Storage:
                     payload_json TEXT NOT NULL,
                     next_action TEXT NOT NULL,
                     timestamp TEXT NOT NULL,
-                    FOREIGN KEY(conversation_id) REFERENCES conversations(id)
+                    FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
                 );
                 """
             )
@@ -141,6 +142,14 @@ class Storage:
                 (conversation_id, user_id),
             ).fetchone()
         return row is not None
+
+    def delete_conversation(self, user_id: int, conversation_id: str) -> bool:
+        with self._connect() as connection:
+            cursor = connection.execute(
+                "DELETE FROM conversations WHERE id = ? AND user_id = ?",
+                (conversation_id, user_id),
+            )
+            return cursor.rowcount > 0
 
     def list_conversations(self, user_id: int) -> list[dict[str, Any]]:
         with self._connect() as connection:

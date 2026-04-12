@@ -1,10 +1,17 @@
-export function ConversationSidebar({ items, activeId, onSelect, onNewConversation, user, onLogout }) {
+export function ConversationSidebar({ items, activeId, onSelect, onDelete, onNewConversation, user, onLogout }) {
+  const handleDelete = async (event, id) => {
+    event.stopPropagation()
+    const confirmed = window.confirm('确认删除这条记录吗？删除后将无法恢复。')
+    if (!confirmed) return
+    await onDelete(id)
+  }
+
   return (
     <aside className="sidebar">
       <div className="sidebar-head">
         <div>
           <p className="eyebrow">会话历史</p>
-          <h2>问诊记录</h2>
+          <h2>历史记录</h2>
         </div>
         <button type="button" onClick={onNewConversation}>新建</button>
       </div>
@@ -16,7 +23,10 @@ export function ConversationSidebar({ items, activeId, onSelect, onNewConversati
             className={item.id === activeId ? 'history-item active' : 'history-item'}
             onClick={() => onSelect(item.id)}
           >
-            <strong>{item.title || '新对话'}</strong>
+            <div className="history-item-head">
+              <strong>{item.title || '新对话'}</strong>
+              <button type="button" className="history-delete" onClick={(event) => handleDelete(event, item.id)}>删除</button>
+            </div>
             <span>{item.last_preview || '尚未开始对话'}</span>
           </button>
         ))}

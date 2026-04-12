@@ -34,6 +34,12 @@ class ConversationService:
         self.storage.create_conversation(conversation_id, user_id, "新对话", now)
         return {"conversation_id": conversation_id}
 
+    def delete_conversation(self, user_id: int, conversation_id: str) -> bool:
+        deleted = self.storage.delete_conversation(user_id, conversation_id)
+        if deleted and conversation_id in self.runtime:
+            self.runtime.pop(conversation_id, None)
+        return deleted
+
     def list_conversations(self, user_id: int) -> list[dict]:
         items = self.storage.list_conversations(user_id)
         for item in items:

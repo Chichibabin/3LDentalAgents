@@ -6,6 +6,7 @@ import { SummaryDrawer } from '../components/SummaryDrawer'
 
 export function ChatPage({ conversation, developerMode, setDeveloperMode, user, onLogout }) {
   const [message, setMessage] = useState('')
+  const [summaryOpen, setSummaryOpen] = useState(true)
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -16,11 +17,12 @@ export function ChatPage({ conversation, developerMode, setDeveloperMode, user, 
   }
 
   return (
-    <div className="workspace-shell">
+    <div className={`workspace-shell ${summaryOpen ? 'summary-open' : 'summary-closed'}`}>
       <ConversationSidebar
         items={conversation.conversationList}
         activeId={conversation.conversationId}
         onSelect={conversation.openConversation}
+        onDelete={conversation.removeConversation}
         onNewConversation={conversation.newConversation}
         user={user}
         onLogout={onLogout}
@@ -29,8 +31,9 @@ export function ChatPage({ conversation, developerMode, setDeveloperMode, user, 
         <ConversationHeader
           developerMode={developerMode}
           setDeveloperMode={setDeveloperMode}
-          onNewConversation={conversation.newConversation}
           title={conversation.conversationTitle}
+          summaryOpen={summaryOpen}
+          onToggleSummary={() => setSummaryOpen((value) => !value)}
         />
         <section className="chat-stage">
           <div className="chat-scroll-area">
@@ -56,7 +59,7 @@ export function ChatPage({ conversation, developerMode, setDeveloperMode, user, 
           </form>
         </section>
       </main>
-      <SummaryDrawer summary={conversation.summary} />
+      <SummaryDrawer summary={conversation.summary} open={summaryOpen} />
     </div>
   )
 }

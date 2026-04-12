@@ -55,6 +55,14 @@ class ApiTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state_response.json()["conversation_id"], conversation_id)
         self.assertIn("turns", state_response.json())
 
+    async def test_delete_conversation(self) -> None:
+        headers = await self.auth_headers()
+        conversation_id = (await self.client.post("/api/conversations", headers=headers)).json()["conversation_id"]
+        deleted = await self.client.delete(f"/api/conversations/{conversation_id}", headers=headers)
+        self.assertEqual(deleted.status_code, 200)
+        missing = await self.client.get(f"/api/conversations/{conversation_id}/state", headers=headers)
+        self.assertEqual(missing.status_code, 404)
+
     async def test_list_conversations_requires_auth(self) -> None:
         response = await self.client.get("/api/conversations")
         self.assertEqual(response.status_code, 401)

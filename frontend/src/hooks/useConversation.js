@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createConversation, fetchState, listConversations, openEventStream, sendMessage } from '../api/client'
+import { createConversation, deleteConversation, fetchState, listConversations, openEventStream, sendMessage } from '../api/client'
 
 function buildTurnsFromState(state) {
   return (state.turns || []).map((turn) => ({
@@ -139,6 +139,22 @@ export function useConversation(token, enabled) {
     }
   }
 
+  const removeConversation = async (id) => {
+    await deleteConversation(token, id)
+    const items = await loadConversationList()
+    if (conversationId === id) {
+      if (items.length > 0) {
+        await openConversation(items[0].id)
+      } else {
+        setConversationId('')
+        setConversationTitle('')
+        setTurns([])
+        setSummary({})
+        await newConversation()
+      }
+    }
+  }
+
   const toggleTurn = (turnId) => {
     setTurns((prev) => prev.map((turn) => turn.turn_id === turnId ? { ...turn, collapsed: !turn.collapsed } : turn))
   }
@@ -154,6 +170,7 @@ export function useConversation(token, enabled) {
     scrollTargetTurnId,
     newConversation,
     openConversation,
+    removeConversation,
     submit,
     toggleTurn,
   }

@@ -1,6 +1,6 @@
 import { DeveloperModeToggle } from './DeveloperModeToggle'
 
-export function ConversationHeader({ developerMode, setDeveloperMode, onNewConversation, title }) {
+export function ConversationHeader({ developerMode, setDeveloperMode, title, summaryOpen, onToggleSummary }) {
   return (
     <header className="conversation-header compact">
       <div>
@@ -9,7 +9,9 @@ export function ConversationHeader({ developerMode, setDeveloperMode, onNewConve
       </div>
       <div className="header-actions">
         <DeveloperModeToggle enabled={developerMode} onChange={setDeveloperMode} />
-        <button type="button" className="secondary" onClick={onNewConversation}>新建对话</button>
+        <button type="button" className="secondary" onClick={onToggleSummary}>
+          {summaryOpen ? '收起病情摘要' : '展开病情摘要'}
+        </button>
       </div>
     </header>
   )

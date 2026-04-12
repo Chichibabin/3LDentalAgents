@@ -32,7 +32,6 @@ class CredentialsRequest(BaseModel):
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    """Create the backend API used by the standalone React frontend."""
     app_settings = settings or load_settings()
     service = ConversationService(app_settings)
     app = FastAPI(title="Oral Agent API")
@@ -86,6 +85,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def create_conversation(request: Request) -> dict:
         user = _require_user(service, request)
         return service.create_conversation(int(user["id"]))
+
+    @app.delete("/api/conversations/{conversation_id}")
+    async def delete_conversation(conversation_id: str, request: Request) -> dict:
+        user = _require_user(service, request)
+        deleted = service.delete_conversation(int(user["id"]), conversation_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="conversation_not_found")
+        return {"status": "deleted"}
 
     @app.post("/api/conversations/{conversation_id}/messages")
     async def send_message(conversation_id: str, payload: MessageRequest, request: Request) -> dict:
