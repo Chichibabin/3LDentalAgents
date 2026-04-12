@@ -17,18 +17,18 @@ export function ConversationSidebar({ items, activeId, onSelect, onDelete, onNew
       </div>
       <div className="sidebar-list">
         {items.map((item) => (
-          <button
+          <article
             key={item.id}
-            type="button"
             className={item.id === activeId ? 'history-item active' : 'history-item'}
-            onClick={() => onSelect(item.id)}
           >
             <div className="history-item-head">
-              <strong>{item.title || '新对话'}</strong>
+              <strong className="history-title" title={item.title || '新对话'}>{item.title || '新对话'}</strong>
               <button type="button" className="history-delete" onClick={(event) => handleDelete(event, item.id)}>删除</button>
             </div>
-            <span>{item.last_preview || '尚未开始对话'}</span>
-          </button>
+            <button type="button" className="history-open" onClick={() => onSelect(item.id)}>
+              <span className="history-preview" title={item.last_preview || '尚未开始对话'}>{item.last_preview || '尚未开始对话'}</span>
+            </button>
+          </article>
         ))}
       </div>
       <div className="sidebar-foot">

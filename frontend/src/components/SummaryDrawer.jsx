@@ -19,38 +19,68 @@ const riskLabels = {
   emergency: '急症风险',
 }
 
-function formatValue(label, value) {
-  if (label === '当前问诊类型') return intentLabels[value] || value
-  if (label === '当前处理状态') return decisionLabels[value] || value
-  if (label === '风险提示等级') return riskLabels[value] || value
-  return value
+function displayIntent(value) {
+  return intentLabels[value] || value || '待分析'
 }
 
-function SummaryField({ label, value }) {
-  if (!value || (Array.isArray(value) && value.length === 0)) return null
+function displayDecision(value) {
+  return decisionLabels[value] || value || '处理中'
+}
+
+function displayRisk(value) {
+  return riskLabels[value] || value || '未评估'
+}
+
+function SummaryChip({ label, value, tone = 'neutral' }) {
   return (
-    <div className="summary-field">
+    <div className={`summary-chip ${tone}`}>
       <span>{label}</span>
-      <strong>{Array.isArray(value) ? value.join('、') : formatValue(label, String(value))}</strong>
+      <strong>{value}</strong>
     </div>
+  )
+}
+
+function SummaryListCard({ title, items }) {
+  if (!items || items.length === 0) return null
+  return (
+    <section className="summary-card">
+      <header className="summary-card-head">
+        <h3>{title}</h3>
+      </header>
+      <div className="summary-list">
+        {items.map((item, index) => (
+          <p key={`${title}-${index}`}>{item}</p>
+        ))}
+      </div>
+    </section>
   )
 }
 
 export function SummaryDrawer({ summary, open }) {
   if (!open) return null
 
+  const supplemental = [
+    summary.intent_reason,
+    summary.clinical_summary,
+  ].filter(Boolean)
+
   return (
     <aside className="summary-drawer open">
       <div className="summary-content summary-panel">
-        <p className="eyebrow">病情摘要</p>
-        <h2 className="summary-title">当前整理结果</h2>
+        <div className="summary-top">
+          <p className="eyebrow">病情摘要</p>
+          <h2 className="summary-title">当前整理结果</h2>
+          <div className="summary-chip-grid">
+            <SummaryChip label="问诊类型" value={displayIntent(summary.intent)} tone="blue" />
+            <SummaryChip label="当前状态" value={displayDecision(summary.decision)} tone="slate" />
+            <SummaryChip label="风险等级" value={displayRisk(summary.risk_level)} tone="amber" />
+          </div>
+        </div>
         <div className="summary-scroll">
-          <SummaryField label="当前问诊类型" value={summary.intent} />
-          <SummaryField label="当前处理状态" value={summary.decision} />
-          <SummaryField label="风险提示等级" value={summary.risk_level} />
-          <SummaryField label="还需补充的信息" value={summary.missing_evidence} />
-          <SummaryField label="护理建议" value={summary.care_plan} />
-          <SummaryField label="需要警惕的情况" value={summary.warning_signs} />
+          <SummaryListCard title="还需补充的信息" items={summary.missing_evidence || []} />
+          <SummaryListCard title="护理建议" items={summary.care_plan || []} />
+          <SummaryListCard title="需要警惕的情况" items={summary.warning_signs || []} />
+          <SummaryListCard title="补充说明" items={supplemental} />
         </div>
       </div>
     </aside>
