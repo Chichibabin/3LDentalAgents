@@ -16,7 +16,7 @@ class EvidencePlannerAgent(BaseAgent):
         self.client = client
 
     def run(self, state: ConversationState, callback: EventCallback | None = None) -> ConversationState:
-        self.emit("start", "正在评估当前最小证据集。", None, callback)
+        self.emit("start", "正在检查当前信息是否足够支撑初步判断。", None, callback, title="证据评估", next_action="识别缺失证据")
         conversation = conversation_text(state)
         result = self._llm_result(conversation, state.get("intent", "unclear"), state.get("slots", {})) if self.client else self._heuristic_result(state)
         missing = result.get("missing_evidence", [])
@@ -25,12 +25,21 @@ class EvidencePlannerAgent(BaseAgent):
             decision = "ask_followup"
             if not missing:
                 missing = ["请用一句话说明具体的口腔问题，例如牙痛、肿胀、出血或术后恢复情况。"]
-        payload = {"missing_evidence": missing, "decision": decision}
+        payload = {"missing_evidence": missing, "decision": decision, "evidence_checklist": result.get("evidence_checklist", [])}
+        readable = "目前证据仍不完整，需要继续追问。" if missing else "当前信息已接近初步判断所需证据。"
         return {
             "evidence_checklist": result.get("evidence_checklist", []),
             "missing_evidence": missing,
             "decision": decision,
-            "trace": self.append_event(state, "complete", "已完成证据缺口评估。", payload, callback),
+            "trace": self.append_event(
+                state,
+                "complete",
+                readable,
+                payload,
+                callback,
+                title="证据评估完成",
+                next_action="继续追问" if missing else "生成初步建议",
+            ),
         }
 
     def _llm_result(self, conversation: str, intent: str, slots: dict[str, str]) -> dict:
@@ -70,12 +79,8 @@ class EvidencePlannerAgent(BaseAgent):
         ]
         if intent == "post_op":
             checklist.append({"dimension": "术后经过", "importance": "评估是否符合常见恢复规律", "data_type": "文本"})
-        missing: list[str] = []
-        for key, prompt in {
-            "symptom": "请补充最主要的不适症状",
-            "duration": "请说明症状持续了多久",
-            "tooth_position": "请说明大致牙位",
-        }.items():
+        missing = []
+        for key, prompt in {"symptom": "请补充最主要的不适症状", "duration": "请说明症状持续了多久", "tooth_position": "请说明大致牙位"}.items():
             if not slots.get(key):
                 missing.append(prompt)
         return {"evidence_checklist": checklist[:4], "missing_evidence": missing[:2]}

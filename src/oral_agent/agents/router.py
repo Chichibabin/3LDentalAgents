@@ -16,21 +16,25 @@ class RouterAgent(BaseAgent):
         self.client = client
 
     def run(self, state: ConversationState, callback: EventCallback | None = None) -> ConversationState:
-        self.emit("start", "正在解析用户意图与关键槽位。", None, callback)
+        self.emit("start", "正在解析当前问题属于哪种问诊路径。", None, callback, title="意图解析", next_action="提取关键症状与牙位")
         conversation = conversation_text(state)
         result = self._llm_result(conversation, state["user_input"]) if self.client else self._heuristic_result(state["user_input"])
         slots = {**state.get("slots", {}), **clean_slots(result.get("slots", {}))}
-        payload = {
-            "intent": result.get("intent", "unclear"),
-            "decision": result.get("decision", "ask_followup"),
-            "slots": slots,
-        }
+        payload = {"intent": result.get("intent", "unclear"), "decision": result.get("decision", "ask_followup"), "slots": slots}
         return {
             "intent": result.get("intent", "unclear"),
             "intent_reason": result.get("intent_reason", "已完成意图路由。"),
             "decision": result.get("decision", "ask_followup"),
             "slots": slots,
-            "trace": self.append_event(state, "complete", f"已识别意图为 {payload['intent']}。", payload, callback),
+            "trace": self.append_event(
+                state,
+                "complete",
+                f"已识别本轮问题主要属于“{payload['intent']}”路径，并提取了首批病情信息。",
+                payload,
+                callback,
+                title="意图解析完成",
+                next_action="评估是否缺少关键证据",
+            ),
         }
 
     def _llm_result(self, conversation: str, user_input: str) -> dict:
@@ -76,7 +80,6 @@ class RouterAgent(BaseAgent):
             intent = "post_op"
         elif not any(keyword in user_input for keyword in ["牙", "口腔", "牙龈", "疼", "肿", "出血", "冷热", "拔牙", "种植"]):
             intent = "unclear"
-
         slots = {
             "tooth_position": pick_first(user_input, ["左上", "右上", "左下", "右下", "门牙", "智齿", "后槽牙", "大牙"]),
             "symptom": pick_first(user_input, ["疼", "肿", "出血", "敏感", "发炎", "松动", "发白"]),
@@ -87,9 +90,4 @@ class RouterAgent(BaseAgent):
         }
         decision = "provide_guidance" if slots["symptom"] and slots["duration"] else "ask_followup"
         intent_reason = "根据症状和诉求归入对应问诊路径。" if intent != "unclear" else "当前输入缺少明确的口腔医疗问题。"
-        return {
-            "intent": intent,
-            "intent_reason": intent_reason,
-            "decision": decision,
-            "slots": json.loads(json.dumps(slots, ensure_ascii=False)),
-        }
+        return {"intent": intent, "intent_reason": intent_reason, "decision": decision, "slots": json.loads(json.dumps(slots, ensure_ascii=False))}

@@ -18,8 +18,11 @@ class EvidenceItem(TypedDict):
 class TraceEvent(TypedDict, total=False):
     agent: str
     phase: EventPhase
+    title: str
     message: str
     payload: dict[str, Any]
+    turn_id: str
+    next_action: str
     timestamp: str
 
 
@@ -38,6 +41,14 @@ class AgentResult(TypedDict, total=False):
     final_answer: str
     risk_level: RiskLevel
     stop_reason: str
+
+
+class TurnRecord(TypedDict, total=False):
+    turn_id: str
+    user_message: str
+    assistant_message: str
+    status: str
+    events: list[TraceEvent]
 
 
 class ConversationState(TypedDict, total=False):

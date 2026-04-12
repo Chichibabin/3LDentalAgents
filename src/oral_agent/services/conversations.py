@@ -1,13 +1,22 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from uuid import uuid4
 
 from oral_agent.config import Settings
 from oral_agent.orchestration.runner import run_turn
-from oral_agent.state import ConversationState, TraceEvent
+from oral_agent.state import ConversationState, TraceEvent, TurnRecord
+
+
+@dataclass
+class Turn:
+    turn_id: str
+    user_message: str
+    assistant_message: str = ""
+    status: str = "streaming"
+    events: list[TraceEvent] = field(default_factory=list)
 
 
 @dataclass
@@ -15,6 +24,7 @@ class ConversationSession:
     id: str
     messages: list[dict[str, str]] = field(default_factory=list)
     slots: dict[str, str] = field(default_factory=dict)
+    turns: list[Turn] = field(default_factory=list)
     last_state: ConversationState = field(default_factory=dict)
     processing: bool = False
     subscribers: list[asyncio.Queue] = field(default_factory=list)
@@ -48,6 +58,15 @@ class ConversationService:
 
     def broadcast(self, conversation_id: str, event: TraceEvent) -> None:
         session = self.get_session(conversation_id)
+        turn_id = event.get("turn_id", "")
+        if turn_id:
+            turn = next((item for item in session.turns if item.turn_id == turn_id), None)
+            if turn is not None:
+                turn.events.append(event)
+                if event.get("phase") == "error":
+                    turn.status = "error"
+                elif event.get("agent") == "System" and event.get("phase") == "complete":
+                    turn.status = "completed"
         for queue in list(session.subscribers):
             queue.put_nowait(event)
 
@@ -56,43 +75,61 @@ class ConversationService:
         if session.processing:
             raise RuntimeError("conversation_busy")
         session.processing = True
-        self.broadcast(conversation_id, _system_event("update", "已接收用户消息，准备开始问诊流程。", {"message": message}))
+        turn = Turn(turn_id=str(uuid4()), user_message=message)
+        session.turns.append(turn)
+        self.broadcast(conversation_id, _system_event(turn.turn_id, "update", "已接收你的问题，正在启动多智能体问诊流程。", {}))
         loop = asyncio.get_running_loop()
-        asyncio.create_task(self._process_turn(loop, session, message))
+        asyncio.create_task(self._process_turn(loop, session, turn, message))
 
-    async def _process_turn(self, loop: asyncio.AbstractEventLoop, session: ConversationSession, message: str) -> None:
+    async def _process_turn(self, loop: asyncio.AbstractEventLoop, session: ConversationSession, turn: Turn, message: str) -> None:
         def callback(event: TraceEvent) -> None:
+            event["turn_id"] = turn.turn_id
             loop.call_soon_threadsafe(self.broadcast, session.id, event)
 
         try:
-            result = await asyncio.to_thread(
-                run_turn,
-                message,
-                session.messages,
-                session.slots,
-                self.settings,
-                callback,
-            )
-            session.messages.extend(
-                [
-                    {"role": "user", "content": message},
-                    {"role": "assistant", "content": result.get("final_answer", "")},
-                ]
-            )
+            result = await asyncio.to_thread(run_turn, message, session.messages, session.slots, self.settings, callback)
+            assistant_message = result.get("final_answer", "")
+            session.messages.extend([
+                {"role": "user", "content": message},
+                {"role": "assistant", "content": assistant_message},
+            ])
             session.slots = result.get("slots", session.slots)
             session.last_state = result
-            self.broadcast(session.id, _system_event("complete", "本轮问诊已完成。", {"final_answer": result.get("final_answer", "")}))
+            turn.assistant_message = assistant_message
+            self.broadcast(session.id, _system_event(turn.turn_id, "complete", "本轮问诊已完成，正在展示最终回复。", {"final_answer": assistant_message}))
         except Exception as exc:
-            self.broadcast(session.id, _system_event("error", f"问诊流程执行失败：{exc}", {}))
+            self.broadcast(session.id, _system_event(turn.turn_id, "error", f"问诊流程执行失败：{exc}", {}))
         finally:
             session.processing = False
 
+    def serialize_state(self, session: ConversationSession) -> dict:
+        return {
+            "conversation_id": session.id,
+            "messages": session.messages,
+            "slots": session.slots,
+            "last_state": session.last_state,
+            "processing": session.processing,
+            "turns": [self._serialize_turn(turn) for turn in session.turns],
+        }
 
-def _system_event(phase: str, message: str, payload: dict) -> TraceEvent:
+    def _serialize_turn(self, turn: Turn) -> TurnRecord:
+        return {
+            "turn_id": turn.turn_id,
+            "user_message": turn.user_message,
+            "assistant_message": turn.assistant_message,
+            "status": turn.status,
+            "events": turn.events,
+        }
+
+
+def _system_event(turn_id: str, phase: str, message: str, payload: dict) -> TraceEvent:
     return {
         "agent": "System",
         "phase": phase,
+        "title": "系统状态",
         "message": message,
         "payload": payload,
+        "turn_id": turn_id,
+        "next_action": "",
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }

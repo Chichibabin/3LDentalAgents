@@ -18,6 +18,11 @@ class ApiTestCase(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self) -> None:
         await self.client.aclose()
 
+    async def test_root_health(self) -> None:
+        response = await self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "ok")
+
     async def test_create_conversation_and_get_state(self) -> None:
         response = await self.client.post("/api/conversations")
         self.assertEqual(response.status_code, 200)
@@ -26,6 +31,7 @@ class ApiTestCase(unittest.IsolatedAsyncioTestCase):
         state_response = await self.client.get(f"/api/conversations/{conversation_id}/state")
         self.assertEqual(state_response.status_code, 200)
         self.assertEqual(state_response.json()["conversation_id"], conversation_id)
+        self.assertIn("turns", state_response.json())
 
     async def test_send_message_accepts_request(self) -> None:
         conversation_id = (await self.client.post("/api/conversations")).json()["conversation_id"]

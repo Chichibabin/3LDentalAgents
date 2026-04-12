@@ -14,6 +14,11 @@ class ConversationServiceTestCase(unittest.IsolatedAsyncioTestCase):
 
     async def test_subscriber_receives_events(self) -> None:
         queue = await self.service.add_subscriber(self.session.id)
-        self.service.broadcast(self.session.id, {"agent": "System", "phase": "update", "message": "hello", "payload": {}, "timestamp": ""})
+        self.service.broadcast(self.session.id, {"agent": "System", "phase": "update", "title": "系统状态", "message": "hello", "payload": {}, "turn_id": "turn-1", "next_action": "", "timestamp": ""})
         event = await queue.get()
         self.assertEqual(event["message"], "hello")
+
+    async def test_serialize_state_contains_turns(self) -> None:
+        payload = self.service.serialize_state(self.session)
+        self.assertIn("turns", payload)
+        self.assertEqual(payload["turns"], [])

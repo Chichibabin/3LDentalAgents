@@ -12,6 +12,7 @@ class RunTurnTestCase(unittest.TestCase):
         self.assertEqual(result["stop_reason"], "awaiting_more_information")
         self.assertTrue(events)
         self.assertEqual(events[0]["agent"], "Router Agent")
+        self.assertIn("title", events[0])
         self.assertIn("follow_up_question", result)
 
     def test_synthesis_path_completes(self) -> None:

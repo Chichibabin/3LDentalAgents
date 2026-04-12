@@ -1,17 +1,14 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from oral_agent.config import Settings, load_settings
 from oral_agent.services.conversations import ConversationService
-
-WEB_DIR = Path(__file__).resolve().parent / "web"
 
 
 class MessageRequest(BaseModel):
@@ -22,12 +19,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app_settings = settings or load_settings()
     service = ConversationService(app_settings)
     app = FastAPI(title="Oral Agent API")
-    app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
     app.state.conversations = service
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     @app.get("/")
-    async def index() -> FileResponse:
-        return FileResponse(WEB_DIR / "index.html")
+    async def root() -> JSONResponse:
+        return JSONResponse({"service": "oral-agent-api", "status": "ok"})
+
+    @app.get("/health")
+    async def health() -> JSONResponse:
+        return JSONResponse({"status": "ok"})
 
     @app.post("/api/conversations")
     async def create_conversation() -> dict:
@@ -50,13 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             session = service.get_session(conversation_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="conversation_not_found") from exc
-        return {
-            "conversation_id": session.id,
-            "messages": session.messages,
-            "slots": session.slots,
-            "last_state": session.last_state,
-            "processing": session.processing,
-        }
+        return service.serialize_state(session)
 
     @app.get("/api/conversations/{conversation_id}/events")
     async def events(conversation_id: str) -> StreamingResponse:
@@ -67,7 +68,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         async def event_stream():
             try:
-                yield _format_sse({"agent": "System", "phase": "start", "message": "事件流已连接。", "payload": {}, "timestamp": ""})
+                yield _format_sse({"agent": "System", "phase": "start", "title": "系统状态", "message": "事件流已连接。", "payload": {}, "turn_id": "", "next_action": "", "timestamp": ""})
                 while True:
                     event = await queue.get()
                     yield _format_sse(event)

@@ -1,6 +1,6 @@
 # 3LDentalAgents
 
-基于 LangGraph 的口腔医疗多智能体问诊原型，当前版本已经切换到 `FastAPI + 前后端分离` 底座，并保留 `Gradio` 作为 legacy demo。
+基于 LangGraph 的口腔医疗多智能体问诊原型。当前版本采用真正的前后端分离架构：后端为 `FastAPI`，前端为独立 `Vite + React` 工程；同时保留 `Gradio` 作为 legacy demo。
 
 ## 配置
 
@@ -22,31 +22,42 @@ conda activate oral-agent-lg
 conda install "numpy<2"
 ```
 
-## 启动前后端一体开发版
+## 启动后端
 
 ```bash
 PYTHONPATH=src python -m oral_agent.main
 ```
 
-默认访问 `http://127.0.0.1:7860`。
+后端默认运行在 `http://127.0.0.1:7860`。
+
+## 启动前端
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+前端默认运行在 `http://127.0.0.1:5173`，并通过 SSE 连接后端事件流。
 
 ## 当前能力
 
 - 每个智能体独立模块化组织
 - LangGraph 编排层独立封装
 - FastAPI API：创建会话、提交消息、订阅实时事件流、获取当前状态
-- 前端时间线实时显示智能体动作摘要
-- 结构化病情摘要与多轮槽位维护
-- Legacy Gradio demo 仍可保留作快速 smoke test
+- React 聊天界面内嵌事件流，单轮完成后自动折叠
+- 页面内“开发者模式”开关，本地持久化保存
+- 结构化病情摘要抽屉
+- Legacy Gradio demo 可用于快速 smoke test
 
 ## 目录结构
 
 - `src/oral_agent/agents/`: 各个智能体模块
 - `src/oral_agent/orchestration/`: LangGraph 编排与单轮运行入口
 - `src/oral_agent/services/`: 会话与事件流服务
-- `src/oral_agent/web/`: 前端静态资源
-- `src/oral_agent/app.py`: legacy Gradio demo
 - `src/oral_agent/api.py`: FastAPI 应用入口
+- `frontend/`: 独立 React 前端工程
+- `src/oral_agent/app.py`: legacy Gradio demo
 
 ## 说明
 
