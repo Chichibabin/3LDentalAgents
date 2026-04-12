@@ -36,6 +36,14 @@ export function useConversation(token, enabled) {
     return payload.items || []
   }
 
+  const pruneDraftConversations = async (items) => {
+    const drafts = items.filter(isDraftConversation)
+    if (drafts.length <= 1) return items
+    const [, ...staleDrafts] = drafts
+    await Promise.all(staleDrafts.map((draft) => deleteConversation(token, draft.id).catch(() => {})))
+    return loadConversationList()
+  }
+
   const reconnect = async (id) => {
     closeStream()
     eventSourceRef.current = openEventStream(token, id, async (event) => {
@@ -97,7 +105,7 @@ export function useConversation(token, enabled) {
 
   const newConversation = async () => {
     setError('')
-    const items = await loadConversationList()
+    const items = await pruneDraftConversations(await loadConversationList())
     const draft = items.find(isDraftConversation)
     if (draft) {
       await openConversation(draft.id)
@@ -121,7 +129,7 @@ export function useConversation(token, enabled) {
 
     ;(async () => {
       try {
-        const items = await loadConversationList()
+        const items = await pruneDraftConversations(await loadConversationList())
         if (items.length > 0) {
           await openConversation(items[0].id)
         } else {
