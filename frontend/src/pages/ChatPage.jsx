@@ -7,6 +7,7 @@ import { SummaryDrawer } from '../components/SummaryDrawer'
 export function ChatPage({ conversation, developerMode, setDeveloperMode, user, onLogout }) {
   const [message, setMessage] = useState('')
   const [summaryOpen, setSummaryOpen] = useState(true)
+  const hasActiveConversation = Boolean(conversation.conversationId)
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -31,29 +32,33 @@ export function ChatPage({ conversation, developerMode, setDeveloperMode, user, 
         <ConversationHeader
           developerMode={developerMode}
           setDeveloperMode={setDeveloperMode}
-          title={conversation.conversationTitle}
+          title={conversation.conversationTitle || '未选择对话'}
           summaryOpen={summaryOpen}
           onToggleSummary={() => setSummaryOpen((value) => !value)}
         />
         <section className="chat-stage">
           <div className="chat-scroll-area">
-            <MessageList
-              turns={conversation.turns}
-              developerMode={developerMode}
-              onToggleTurn={conversation.toggleTurn}
-              scrollTargetTurnId={conversation.scrollTargetTurnId}
-            />
+            {hasActiveConversation ? (
+              <MessageList
+                turns={conversation.turns}
+                developerMode={developerMode}
+                onToggleTurn={conversation.toggleTurn}
+                scrollTargetTurnId={conversation.scrollTargetTurnId}
+              />
+            ) : (
+              <div className="empty-state">左侧点击一条历史记录，或新建一条新的对话后再开始提问。</div>
+            )}
           </div>
           <form className="composer composer-docked" onSubmit={handleSubmit}>
             <textarea
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="例如：右下后牙这两天一喝冷水就疼，昨晚也开始隐隐作痛。"
-              disabled={conversation.processing}
+              disabled={conversation.processing || !hasActiveConversation}
             />
             <div className="composer-actions">
               <p className="disclaimer">本系统仅提供健康信息支持与分诊建议，不能替代医生面诊、口内检查或影像检查。</p>
-              <button type="submit" disabled={conversation.processing}>{conversation.processing ? '处理中...' : '发送问题'}</button>
+              <button type="submit" disabled={conversation.processing || !hasActiveConversation}>{conversation.processing ? '处理中...' : '发送问题'}</button>
             </div>
             {conversation.error ? <p className="error-text">{conversation.error}</p> : null}
           </form>

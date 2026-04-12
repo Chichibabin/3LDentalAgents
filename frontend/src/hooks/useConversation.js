@@ -8,6 +8,10 @@ function buildTurnsFromState(state) {
   }))
 }
 
+function isDraftConversation(item) {
+  return item && (item.title || '新对话') === '新对话' && !(item.last_preview || '').trim()
+}
+
 export function useConversation(token, enabled) {
   const [conversationId, setConversationId] = useState('')
   const [conversationTitle, setConversationTitle] = useState('')
@@ -77,6 +81,10 @@ export function useConversation(token, enabled) {
 
   const openConversation = async (id) => {
     setError('')
+    if (conversationId && conversationId !== id && conversationTitle === '新对话' && turns.length === 0) {
+      await deleteConversation(token, conversationId).catch(() => {})
+      await loadConversationList()
+    }
     setConversationId(id)
     const latest = await fetchState(token, id)
     setConversationTitle(latest.title || '新对话')
@@ -89,6 +97,12 @@ export function useConversation(token, enabled) {
 
   const newConversation = async () => {
     setError('')
+    const items = await loadConversationList()
+    const draft = items.find(isDraftConversation)
+    if (draft) {
+      await openConversation(draft.id)
+      return
+    }
     const data = await createConversation(token)
     await loadConversationList()
     await openConversation(data.conversation_id)
@@ -111,7 +125,10 @@ export function useConversation(token, enabled) {
         if (items.length > 0) {
           await openConversation(items[0].id)
         } else {
-          await newConversation()
+          setConversationId('')
+          setConversationTitle('')
+          setTurns([])
+          setSummary({})
         }
       } catch (err) {
         setError(err.message)
@@ -150,7 +167,7 @@ export function useConversation(token, enabled) {
         setConversationTitle('')
         setTurns([])
         setSummary({})
-        await newConversation()
+        setProcessing(false)
       }
     }
   }
