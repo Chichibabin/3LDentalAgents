@@ -23,12 +23,18 @@ class RunTurnTestCase(unittest.TestCase):
         self.assertIn("final_answer", result)
         self.assertFalse(any(event["agent"] == "Inquiry Agent" for event in events))
 
-    def test_sensitivity_case_is_not_mechanically_blocked(self) -> None:
-        result = run_turn("喝酸汽水牙就会疼，持续4-5秒，没有明显龋坏。")
-        self.assertIn(result["intent"], {"prevention_or_sensitivity", "symptom_assessment"})
+    def test_prevention_case_is_not_mechanically_blocked(self) -> None:
+        result = run_turn("最近刷牙和喝冷水时牙有点敏感，想知道平时该怎么护理。")
+        self.assertEqual(result["intent"], "prevention_or_sensitivity")
         self.assertEqual(result.get("sufficiency_status"), "sufficient")
         self.assertIsInstance(result.get("optional_gaps"), list)
-        self.assertNotEqual(result.get("missing_evidence"), ["请说明症状持续了多久", "请说明大致牙位"])
+        self.assertEqual(result.get("stop_reason"), "completed")
+
+    def test_generic_symptom_case_can_synthesize_with_context(self) -> None:
+        result = run_turn("左下大牙这两天咬东西会痛，越来越明显。")
+        self.assertEqual(result["intent"], "symptom_assessment")
+        self.assertEqual(result.get("sufficiency_status"), "sufficient")
+        self.assertEqual(result.get("stop_reason"), "completed")
 
     def test_post_op_case_uses_post_op_guidance(self) -> None:
         result = run_turn("拔牙后第三天伤口发白，有点疼。")

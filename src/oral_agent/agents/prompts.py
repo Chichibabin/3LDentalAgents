@@ -21,21 +21,22 @@ def build_router_prompts(conversation: str, user_input: str) -> tuple[str, str]:
         目标：
         1. 识别本轮真正的主要诉求，而不是只抓住单个词。
         2. 提取对后续判断有价值的结构化槽位。
-        3. 识别否定信息、时间表达、刺激诱因、治疗上下文和高风险信号。
-        4. 避免为了追问而追问；如果信息已经足够进入初步建议，明确给出 provide_guidance。
+        3. 识别否定信息、时间表达、诱发因素、治疗上下文和高风险信号。
+        4. 避免被某个单独样例或触发词牵着走，要根据整体上下文判断用户是在问分诊、治疗选择、术后观察，还是日常护理。
 
         可选 intent：
-        - symptom_assessment: 症状/病因判断，例如牙痛、冷热敏感、肿胀、出血、咬合痛。
+        - symptom_assessment: 症状/病因判断，例如牙痛、肿胀、出血、咬合痛、局部不适等。
         - treatment_decision: 是否需要某种治疗、是否拔牙/根管、治疗选择与风险收益。
         - post_op_guidance: 拔牙后、种植后、根管后、补牙后等恢复观察与并发症排查。
-        - prevention_or_sensitivity: 清洁、饮食刺激、牙本质敏感、预防和日常管理。
+        - prevention_or_sensitivity: 清洁、饮食刺激、牙本质敏感、口腔护理、预防和日常管理。
         - unclear_or_non_oral: 与口腔无关、信息过少、诉求不明确。
 
         规则：
-        - “酸、甜、冷、热刺激后短暂疼痛”优先考虑 prevention_or_sensitivity 或 symptom_assessment，视用户是在问敏感管理还是病变原因。
         - 明确存在“拔牙后/治疗后/术后第X天”优先考虑 post_op_guidance。
         - 用户在问“必须做吗、要不要拔、值不值得做”优先考虑 treatment_decision。
-        - 必须识别否定证据，例如“没有肿”“没有明显龋坏”“其实不疼”。
+        - 用户若重点在“怎么护理、怎么预防、要不要换牙膏、是不是生活习惯导致”，优先考虑 prevention_or_sensitivity。
+        - 用户若重点在“这是什么问题、是不是严重、需不需要尽快就医”，优先考虑 symptom_assessment。
+        - 必须识别否定证据，例如“没有肿”“其实不疼”“没有发热”；但不要因为缺少某个固定槽位就机械降级。
         - 若同一输入中有前后矛盾，不要指责用户；把 conflict_notes 写出来，并尽量进入澄清或保守路径。
         - 只输出 JSON，不要输出任何额外说明。
         """
@@ -79,10 +80,10 @@ def build_router_prompts(conversation: str, user_input: str) -> tuple[str, str]:
 
 def build_evidence_planner_prompts(conversation: str, intent: str, slots: dict[str, str]) -> tuple[str, str]:
     path_focus = {
-        "symptom_assessment": "关注病程、刺激诱因、是否自发痛、牙位、肿胀/发热等，区分敏感、龋病、牙髓炎或急性感染风险。",
+        "symptom_assessment": "关注主要不适、病程变化、诱发或缓解因素、部位、功能影响及红旗信号，用于判断是否能给出保守分诊建议。",
         "treatment_decision": "关注当前症状强度、既往检查/影像、医生建议、治疗目标、保牙意愿与风险收益。",
         "post_op_guidance": "关注术后第几天、红肿、渗血、异味、发热、疼痛趋势、张口受限等并发症信号。",
-        "prevention_or_sensitivity": "关注刺激类型、疼痛持续时间、是否局部单牙、刷牙方式、酸蚀饮食、是否影响进食。",
+        "prevention_or_sensitivity": "关注用户的日常护理诉求、可能诱因、症状模式、持续性和是否需要进一步排查，而不是只围绕某几个刺激词。",
         "unclear_or_non_oral": "先判断是否属于口腔问题，若不是则要求澄清范围。",
     }.get(intent, "围绕当前口腔问题补足最少必要证据。")
     system_prompt = dedent(
@@ -95,6 +96,7 @@ def build_evidence_planner_prompts(conversation: str, intent: str, slots: dict[s
         - 区分 blocking_gaps（阻断性缺口）和 optional_gaps（可选补充信息）。
         - 只有 blocking_gaps 才会强制触发追问。
         - 如果信息已经足以给出保守初步建议，请把 sufficiency_status 设为 sufficient。
+        - 判断标准应具有泛用性，不要围绕某几个固定症状样例写死逻辑。
         - 不要为了完美信息而把所有情况都判为证据不足。
         - 只输出 JSON。
         """
@@ -138,6 +140,7 @@ def build_inquiry_prompts(
         - 只围绕 blocking_gaps 生成最必要的追问。
         - 单轮最多问 1-2 个问题。
         - 问法必须面向普通患者，不能要求用户进行专业器械检查或医生操作。
+        - 追问要针对当前路径中真正缺失的通用关键信息，不要总围绕某类刺激、某种饮食或某个样例打转。
         - 可以顺手简短说明为什么需要这些信息，但不要抢先下诊断结论。
         - 语言朴素、专业、自然。
         - 只输出 JSON。
@@ -172,10 +175,10 @@ def build_clinical_synthesis_prompts(
     optional_gaps: list[str],
 ) -> tuple[str, str]:
     path_guidance = {
-        "symptom_assessment": "给出可能的病因方向、为什么这样判断、近期处理与何时就医。",
+        "symptom_assessment": "给出可能的病因方向、支持依据、保守处理建议与何时就医。",
         "treatment_decision": "围绕治疗选择条件、需要进一步确认的信息、何时建议遵循医生方案。",
         "post_op_guidance": "围绕恢复是否大致正常、哪些表现值得警惕、何时应复诊或急诊。",
-        "prevention_or_sensitivity": "围绕敏感/刺激问题的可能原因、生活方式调整、是否需要线下排查。",
+        "prevention_or_sensitivity": "围绕日常护理、诱因管理、预防建议和是否需要线下排查。",
         "unclear_or_non_oral": "若仍不明确，给出范围澄清和保守建议。",
     }.get(intent, "给出保守的初步建议。")
     system_prompt = dedent(

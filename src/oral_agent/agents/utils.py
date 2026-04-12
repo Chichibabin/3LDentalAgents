@@ -73,12 +73,13 @@ def detect_negatives(text: str) -> list[str]:
 
 def parse_slots_from_text(user_input: str) -> dict[str, str | list[str]]:
     symptom_keywords = [
-        ("敏感", [r"敏感", r"酸痛", r"酸", r"喝酸.*疼", r"冷热刺激疼", r"一喝.*就疼"]),
+        ("敏感", [r"敏感", r"发酸", r"刺激后不舒服", r"碰到就酸", r"冷热刺激疼"]),
         ("疼痛", [r"疼", r"痛", r"隐隐作痛", r"跳痛", r"自发痛"]),
         ("肿胀", [r"肿", r"脸肿", r"肿胀"]),
         ("出血", [r"出血", r"渗血"]),
         ("发白", [r"发白", r"白色"]),
         ("异味", [r"异味", r"臭", r"恶臭"]),
+        ("松动", [r"松动", r"晃", r"活动"]),
     ]
     trigger_keywords = [
         ("冷刺激", [r"冷水", r"冰", r"冷"]),
@@ -86,6 +87,8 @@ def parse_slots_from_text(user_input: str) -> dict[str, str | list[str]]:
         ("酸刺激", [r"酸", r"酸汽水", r"可乐", r"碳酸饮料"]),
         ("甜刺激", [r"甜", r"甜食"]),
         ("咬合刺激", [r"咬", r"咬东西", r"咬合"]),
+        ("刷牙刺激", [r"刷牙", r"刷的时候"]),
+        ("触碰刺激", [r"碰到", r"按到", r"碰一下"]),
         ("夜间发作", [r"夜间", r"昨晚"]),
     ]
     treatment_contexts = [
@@ -94,8 +97,8 @@ def parse_slots_from_text(user_input: str) -> dict[str, str | list[str]]:
         ("补牙后", [r"补牙后", r"补过"]),
         ("种植后", [r"种植后", r"种牙后"]),
     ]
-    position_patterns = [r"左上", r"右上", r"左下", r"右下", r"门牙", r"智齿", r"后槽牙", r"大牙", r"上牙", r"下牙"]
-    severity_patterns = [r"[1-9]分", r"轻微", r"明显", r"剧烈", r"越来越重"]
+    position_patterns = [r"左上", r"右上", r"左下", r"右下", r"门牙", r"智齿", r"后槽牙", r"大牙", r"上牙", r"下牙", r"前牙", r"后牙"]
+    severity_patterns = [r"[1-9]分", r"轻微", r"明显", r"剧烈", r"越来越重", r"一阵一阵", r"持续"]
 
     symptoms = [label for label, patterns in symptom_keywords if any(re.search(pattern, user_input) for pattern in patterns)]
     triggers = [label for label, patterns in trigger_keywords if any(re.search(pattern, user_input) for pattern in patterns)]
@@ -123,10 +126,10 @@ def intent_from_text(user_input: str, slots: dict[str, str | list[str]]) -> tupl
         return "post_op_guidance", "明确存在术后或治疗后恢复语境。"
     if any(keyword in text for keyword in ["必须做", "要不要拔", "要拔吗", "根管治疗", "值不值得", "要不要做", "治疗方案", "费用"]):
         return "treatment_decision", "用户重点在治疗选择而不是单纯描述症状。"
-    if any(keyword in text for keyword in ["酸汽水", "酸", "甜", "刷牙敏感", "冷热敏感", "敏感"]) and not any(
-        keyword in text for keyword in ["肿", "发热", "夜间", "自发痛", "跳痛"]
-    ):
-        return "prevention_or_sensitivity", "更像刺激敏感或日常管理问题。"
+    if any(keyword in text for keyword in ["怎么护理", "怎么预防", "怎么刷", "抗敏感", "牙膏", "漱口水", "饮食", "习惯", "护理"]):
+        return "prevention_or_sensitivity", "用户更关注日常护理、预防或管理方式。"
+    if "敏感" in text and not any(keyword in text for keyword in ["肿", "发热", "夜间", "自发痛", "跳痛", "越来越重"]):
+        return "prevention_or_sensitivity", "当前更像是在咨询敏感或轻度不适的管理问题。"
     oral_keywords = ["牙", "口腔", "牙龈", "疼", "肿", "出血", "冷热", "拔牙", "种植", "敏感", "酸"]
     if not any(keyword in user_input for keyword in oral_keywords):
         return "unclear_or_non_oral", "当前输入缺少明确的口腔相关信息。"
@@ -169,13 +172,26 @@ def determine_sufficiency(intent: str, slots: dict[str, str]) -> tuple[str, list
         if not slots.get("duration"):
             optional.append("可以补充这种不适持续了多久")
         if not slots.get("pain_trigger"):
-            optional.append("可以补充是冷、热、酸、甜还是咬东西时更明显")
+            optional.append("可以补充什么情况下更明显，比如进食、刷牙、冷热刺激或咬东西时")
         if not slots.get("tooth_position"):
             optional.append("如果方便，请补充大致牙位")
-        sufficient = bool(slots.get("symptom") and (slots.get("duration") or slots.get("pain_trigger")))
+        context_count = sum(
+            1
+            for value in [
+                slots.get("duration"),
+                slots.get("pain_trigger"),
+                slots.get("tooth_position"),
+                slots.get("severity"),
+                slots.get("treatment_history"),
+                slots.get("swelling"),
+                slots.get("fever"),
+            ]
+            if value
+        )
+        sufficient = bool(slots.get("symptom") and context_count >= 1)
     elif intent == "treatment_decision":
         if not (slots.get("treatment_history") or slots.get("symptom") or slots.get("post_op_context")):
-            blocking.append("请说明医生建议的治疗是什么，以及你目前有哪些症状或检查结论")
+            blocking.append("请说明医生建议的治疗是什么，以及你目前有哪些症状、检查结果或医生解释")
         sufficient = True if not blocking else False
         if not slots.get("tooth_position"):
             optional.append("如果知道患牙位置，也可以补充")
@@ -186,10 +202,10 @@ def determine_sufficiency(intent: str, slots: dict[str, str]) -> tuple[str, list
             blocking.append("请说明现在最主要的表现，比如疼痛、红肿、异味、渗血或发热")
         sufficient = not blocking
     elif intent == "prevention_or_sensitivity":
-        if not slots.get("pain_trigger"):
-            blocking.append("请说明是酸、甜、冷、热还是刷牙时更容易不舒服")
-        if not slots.get("duration"):
-            blocking.append("请说明每次刺激后不适会持续多久，比如几秒还是几分钟")
+        if not (slots.get("symptom") or slots.get("pain_trigger")):
+            blocking.append("请说明你最主要的不适，或是什么情况下最容易出现问题")
+        if not (slots.get("pain_trigger") or slots.get("duration") or slots.get("severity")):
+            blocking.append("请补充这种情况通常在什么场景下出现，以及会持续多久或有多明显")
         sufficient = not blocking
         if not slots.get("tooth_position"):
             optional.append("如果能分清是某一颗牙还是一片区域，会更有帮助")

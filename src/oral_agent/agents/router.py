@@ -53,8 +53,22 @@ class RouterAgent(BaseAgent):
         parsed_slots = parse_slots_from_text(user_input)
         intent, reason = intent_from_text(user_input, parsed_slots)
         confidence = 0.72 if intent != "unclear_or_non_oral" else 0.4
-        suggested_path = "can_synthesize" if parsed_slots.get("symptom") and (parsed_slots.get("duration") or parsed_slots.get("pain_trigger") or parsed_slots.get("post_op_context")) else "should_followup"
-        if intent == "treatment_decision":
+        context_count = sum(
+            1
+            for value in [
+                parsed_slots.get("duration"),
+                parsed_slots.get("pain_trigger"),
+                parsed_slots.get("post_op_context"),
+                parsed_slots.get("tooth_position"),
+                parsed_slots.get("severity"),
+                parsed_slots.get("swelling"),
+                parsed_slots.get("fever"),
+                parsed_slots.get("bleeding"),
+            ]
+            if value
+        )
+        suggested_path = "can_synthesize" if parsed_slots.get("symptom") and context_count >= 1 else "should_followup"
+        if intent == "treatment_decision" and (parsed_slots.get("symptom") or parsed_slots.get("treatment_history")):
             suggested_path = "can_synthesize"
         if intent == "unclear_or_non_oral":
             suggested_path = "should_followup"
