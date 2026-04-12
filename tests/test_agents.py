@@ -4,6 +4,7 @@ import unittest
 
 from oral_agent.agents.evidence_planner import EvidencePlannerAgent
 from oral_agent.agents.inquiry import InquiryAgent
+from oral_agent.agents.visual_tool import VisualToolAgent
 
 
 class AgentUtilitiesTestCase(unittest.TestCase):
@@ -34,3 +35,34 @@ class AgentUtilitiesTestCase(unittest.TestCase):
         )
         self.assertNotIn("已排除", summary)
         self.assertIn("不能视为已经排除", summary)
+
+    def test_visual_tool_agent_adds_visual_summary_to_slots(self) -> None:
+        class FakeTool:
+            def analyze_dental_image(self, image):
+                return {
+                    "tool_name": "analyze_dental_image",
+                    "tool_version": "1.0",
+                    "status": "ok",
+                    "image_id": image["image_id"],
+                    "visual_summary": "图中可见右下后牙邻面深色缺损影。",
+                    "findings": ["右下后牙邻面可见深色缺损影"],
+                    "likely_conditions": ["龋坏可能"],
+                    "recommended_followup": ["建议结合口内检查"],
+                    "confidence": "medium",
+                    "raw_response": "",
+                }
+
+        agent = VisualToolAgent(FakeTool())
+        result = agent.run(
+            {
+                "user_input": "帮我看看这张照片",
+                "slots": {},
+                "current_images": [
+                    {"image_id": "img-1", "file_path": "/tmp/mock.jpg", "file_name": "mock.jpg", "mime_type": "image/jpeg"}
+                ],
+                "visual_observations": [],
+                "trace": [],
+            }
+        )
+        self.assertIn("visual_summary", result["slots"])
+        self.assertEqual(result["visual_observations"][0]["image_id"], "img-1")

@@ -63,6 +63,9 @@ export function SummaryDrawer({ summary, open }) {
     summary.intent_reason,
     summary.clinical_summary,
   ].filter(Boolean)
+  const visualObservations = (summary.visual_observations || [])
+    .map((item) => item.visual_summary)
+    .filter(Boolean)
 
   return (
     <aside className="summary-drawer open">
@@ -78,6 +81,7 @@ export function SummaryDrawer({ summary, open }) {
         </div>
         <div className="summary-scroll">
           <SummaryListCard title="还需补充的信息" items={summary.missing_evidence || []} />
+          <SummaryListCard title="图片观察结果" items={visualObservations} />
           <SummaryListCard title="护理建议" items={summary.care_plan || []} />
           <SummaryListCard title="需要警惕的情况" items={summary.warning_signs || []} />
           <SummaryListCard title="补充说明" items={supplemental} />

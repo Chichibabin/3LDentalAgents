@@ -64,6 +64,7 @@ class AppSettings(BaseModel):
     port: int = 7860
     debug: bool = True
     db_path: str = str(DEFAULT_DB_PATH)
+    upload_dir: str = str(PROJECT_ROOT / "data" / "uploads")
 
     @field_validator("host")
     @classmethod
@@ -88,12 +89,54 @@ class AppSettings(BaseModel):
             raise ValueError("app.db_path must not be empty.")
         return str(Path(value).expanduser())
 
+    @field_validator("upload_dir")
+    @classmethod
+    def validate_upload_dir(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("app.upload_dir must not be empty.")
+        return str(Path(value).expanduser())
+
+
+class VisualToolSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    api_key: str = "EMPTY"
+    base_url: str = "http://127.0.0.1:18001/v1"
+    model: str = "dentistry-qwen3.5-9b"
+    timeout_seconds: int = 180
+
+    @field_validator("base_url")
+    @classmethod
+    def validate_base_url(cls, value: str) -> str:
+        value = value.strip()
+        if not value.startswith(("http://", "https://")):
+            raise ValueError("visual_tool.base_url must start with http:// or https://.")
+        return value.rstrip("/")
+
+    @field_validator("model", "api_key")
+    @classmethod
+    def validate_non_empty(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("visual_tool.model and visual_tool.api_key must not be empty.")
+        return value
+
+    @field_validator("timeout_seconds")
+    @classmethod
+    def validate_timeout(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("visual_tool.timeout_seconds must be positive.")
+        return value
+
 
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     llm: LLMSettings
     app: AppSettings
+    visual_tool: VisualToolSettings = VisualToolSettings()
 
 
 def _read_yaml(path: Path) -> dict[str, Any]:

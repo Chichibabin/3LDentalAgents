@@ -206,6 +206,20 @@ button { background: var(--accent); color: white; }
 .bubble.pending { opacity: 0.72; }
 .bubble-role { display: block; font-size: 12px; margin-bottom: 8px; opacity: 0.8; }
 .bubble p { line-height: 1.7; }
+.bubble-images {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.bubble-image {
+  width: 148px;
+  height: 112px;
+  object-fit: cover;
+  border-radius: 14px;
+  border: 1px solid rgba(228, 232, 240, 0.9);
+  background: #eef3fb;
+}
 .turn-event-panel { background: #f7f9fc; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
 .turn-event-header {
   width: 100%;
@@ -244,6 +258,47 @@ textarea { min-height: 116px; resize: none; }
   align-items: center;
   gap: 16px;
   margin-top: 12px;
+}
+.composer-action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.composer-image-strip {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+}
+.composer-image-card {
+  flex: 0 0 188px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+  padding: 10px;
+  display: grid;
+  gap: 8px;
+}
+.composer-image-preview {
+  width: 100%;
+  height: 132px;
+  object-fit: cover;
+  border-radius: 12px;
+  background: #eef3fb;
+}
+.composer-image-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.composer-image-meta span {
+  font-size: 13px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .summary-drawer {
   min-height: 0;

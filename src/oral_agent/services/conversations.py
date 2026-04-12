@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import shutil
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 from uuid import uuid4
 
 from oral_agent.config import Settings
 from oral_agent.orchestration.runner import run_turn
-from oral_agent.state import TraceEvent
+from oral_agent.state import ImageResource, TraceEvent
 from oral_agent.storage import Storage
 
 
@@ -35,6 +37,8 @@ class ConversationService:
         return {"conversation_id": conversation_id}
 
     def delete_conversation(self, user_id: int, conversation_id: str) -> bool:
+        for path in self.storage.list_image_paths_for_conversation(conversation_id):
+            Path(path).unlink(missing_ok=True)
         deleted = self.storage.delete_conversation(user_id, conversation_id)
         if deleted and conversation_id in self.runtime:
             self.runtime.pop(conversation_id, None)
@@ -69,7 +73,54 @@ class ConversationService:
         for queue in list(runtime.subscribers):
             queue.put_nowait(event)
 
-    async def submit_message(self, user_id: int, conversation_id: str, message: str) -> None:
+    def upload_image(
+        self,
+        user_id: int,
+        conversation_id: str,
+        file_name: str,
+        mime_type: str,
+        file_stream,
+    ) -> ImageResource:
+        if not self.storage.user_owns_conversation(user_id, conversation_id):
+            raise KeyError(conversation_id)
+        image_id = str(uuid4())
+        suffix = Path(file_name).suffix or ".jpg"
+        upload_dir = Path(self.settings.app.upload_dir).expanduser().resolve() / str(user_id) / conversation_id
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        stored_path = upload_dir / f"{image_id}{suffix.lower()}"
+        with stored_path.open("wb") as target:
+            shutil.copyfileobj(file_stream, target)
+        uploaded_at = _now()
+        self.storage.create_image(
+            image_id=image_id,
+            conversation_id=conversation_id,
+            file_name=file_name,
+            mime_type=mime_type,
+            file_path=str(stored_path),
+            uploaded_at=uploaded_at,
+        )
+        return {
+            "image_id": image_id,
+            "file_name": file_name,
+            "mime_type": mime_type,
+            "file_path": str(stored_path),
+            "uploaded_at": uploaded_at,
+        }
+
+    def delete_image(self, user_id: int, image_id: str) -> bool:
+        record = self.storage.delete_image(user_id, image_id)
+        if record is None:
+            return False
+        Path(record["file_path"]).unlink(missing_ok=True)
+        return True
+
+    async def submit_message(
+        self,
+        user_id: int,
+        conversation_id: str,
+        message: str,
+        image_ids: list[str] | None = None,
+    ) -> None:
         if not self.storage.user_owns_conversation(user_id, conversation_id):
             raise KeyError(conversation_id)
         runtime = self._runtime(conversation_id)
@@ -79,11 +130,21 @@ class ConversationService:
         turn_id = str(uuid4())
         now = _now()
         self.storage.create_turn(conversation_id, turn_id, message, now)
+        image_ids = image_ids or []
+        self.storage.assign_images_to_turn(conversation_id, turn_id, image_ids)
         self.broadcast(conversation_id, _system_event(turn_id, "update", "已接收你的问题，正在启动多智能体问诊流程。", {}))
         loop = asyncio.get_running_loop()
-        asyncio.create_task(self._process_turn(loop, user_id, conversation_id, turn_id, message))
+        asyncio.create_task(self._process_turn(loop, user_id, conversation_id, turn_id, message, image_ids))
 
-    async def _process_turn(self, loop: asyncio.AbstractEventLoop, user_id: int, conversation_id: str, turn_id: str, message: str) -> None:
+    async def _process_turn(
+        self,
+        loop: asyncio.AbstractEventLoop,
+        user_id: int,
+        conversation_id: str,
+        turn_id: str,
+        message: str,
+        image_ids: list[str],
+    ) -> None:
         def callback(event: TraceEvent) -> None:
             event["turn_id"] = turn_id
             loop.call_soon_threadsafe(self.broadcast, conversation_id, event)
@@ -93,14 +154,30 @@ class ConversationService:
             history = state.get("messages", [])
             if history and history[-1].get("role") == "user" and history[-1].get("content") == message:
                 history = history[:-1]
+            image_rows = self.storage.get_images(conversation_id, image_ids)
+            current_images: list[ImageResource] = [
+                {
+                    "image_id": row["image_id"],
+                    "file_name": row["file_name"],
+                    "mime_type": row["mime_type"],
+                    "file_path": row["file_path"],
+                    "uploaded_at": row["uploaded_at"],
+                }
+                for row in image_rows
+            ]
             result = await asyncio.to_thread(
                 run_turn,
                 message,
                 history,
                 state.get("slots", {}),
+                current_images,
+                state.get("visual_observations", []),
                 self.settings,
                 callback,
             )
+            for observation in result.get("visual_observations", []):
+                if observation.get("image_id") in image_ids:
+                    self.storage.update_image_analysis(observation["image_id"], observation)
             assistant_message = result.get("final_answer", "")
             self.storage.complete_turn(conversation_id, turn_id, assistant_message, result, _now())
             branch_taken = "inquiry" if result.get("stop_reason") == "awaiting_more_information" else "synthesis"

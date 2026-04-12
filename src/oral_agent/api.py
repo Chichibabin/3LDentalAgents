@@ -3,9 +3,9 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, field_validator
 
 from oral_agent.config import Settings, load_settings
@@ -16,6 +16,7 @@ from oral_agent.storage import IntegrityConflict
 
 class MessageRequest(BaseModel):
     message: str
+    image_ids: list[str] = []
 
 
 class CredentialsRequest(BaseModel):
@@ -98,18 +99,55 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def send_message(conversation_id: str, payload: MessageRequest, request: Request) -> dict:
         user = _require_user(service, request)
         try:
-            await service.submit_message(int(user["id"]), conversation_id, payload.message)
+            await service.submit_message(int(user["id"]), conversation_id, payload.message, payload.image_ids)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="conversation_not_found") from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"status": "accepted"}
 
+    @app.post("/api/conversations/{conversation_id}/images")
+    async def upload_image(conversation_id: str, request: Request, file: UploadFile = File(...)) -> dict:
+        user = _require_user(service, request)
+        if not (file.content_type or "").startswith("image/"):
+            raise HTTPException(status_code=400, detail="unsupported_file_type")
+        try:
+            resource = service.upload_image(int(user["id"]), conversation_id, file.filename or "image.jpg", file.content_type or "image/jpeg", file.file)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="conversation_not_found") from exc
+        return {"image": _serialize_image(resource, request, resolved_token=_token_from_header(request))}
+
+    @app.get("/api/images/{image_id}")
+    async def get_image(image_id: str, request: Request, token: str | None = Query(default=None)):
+        user = _require_user(service, request, token)
+        image = service.storage.get_image(int(user["id"]), image_id)
+        if image is None:
+            raise HTTPException(status_code=404, detail="image_not_found")
+        return FileResponse(image["file_path"], media_type=image["mime_type"], filename=image["file_name"])
+
+    @app.delete("/api/images/{image_id}")
+    async def delete_image(image_id: str, request: Request) -> dict:
+        user = _require_user(service, request)
+        deleted = service.delete_image(int(user["id"]), image_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="image_not_found")
+        return {"status": "deleted"}
+
     @app.get("/api/conversations/{conversation_id}/state")
     async def get_state(conversation_id: str, request: Request) -> dict:
         user = _require_user(service, request)
         try:
-            return service.get_state(int(user["id"]), conversation_id)
+            state = service.get_state(int(user["id"]), conversation_id)
+            token = _token_from_header(request)
+            for turn in state.get("turns", []):
+                turn["images"] = [_serialize_image(image, request, token) for image in turn.get("images", [])]
+            state["pending_images"] = [_serialize_image(image, request, token) for image in state.get("pending_images", [])]
+            if "last_state" in state and isinstance(state["last_state"], dict):
+                state["last_state"]["image_references"] = [
+                    _serialize_image(image, request, token)
+                    for image in state["last_state"].get("image_references", [])
+                ]
+            return state
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="conversation_not_found") from exc
 
@@ -165,6 +203,18 @@ def _token_from_header(request: Request) -> str:
 
 def _format_sse(event: dict) -> str:
     return f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+
+def _serialize_image(image: dict, request: Request, resolved_token: str = "") -> dict:
+    token = resolved_token or _token_from_header(request)
+    suffix = f"?token={token}" if token else ""
+    return {
+        "image_id": image.get("image_id", ""),
+        "file_name": image.get("file_name", ""),
+        "mime_type": image.get("mime_type", ""),
+        "uploaded_at": image.get("uploaded_at", ""),
+        "url": f"{request.base_url}api/images/{image.get('image_id', '')}{suffix}",
+    }
 
 
 def _now() -> str:

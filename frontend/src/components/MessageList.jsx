@@ -22,6 +22,13 @@ export function MessageList({ turns, developerMode, onToggleTurn, scrollTargetTu
         <section key={turn.turn_id} className="turn-block">
           <div className="bubble user">
             <span className="bubble-role">你</span>
+            {turn.images?.length ? (
+              <div className="bubble-images">
+                {turn.images.map((image) => (
+                  <img key={image.image_id} src={image.url} alt={image.file_name} className="bubble-image" />
+                ))}
+              </div>
+            ) : null}
             <p>{turn.user_message}</p>
           </div>
           <TurnEventPanel turn={turn} developerMode={developerMode} onToggle={onToggleTurn} />

@@ -67,9 +67,28 @@ export async function sendMessage(token, conversationId, message) {
   const response = await fetch(`${API_BASE}/api/conversations/${conversationId}/messages`, {
     method: 'POST',
     headers: buildHeaders(token, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ message }),
+    body: JSON.stringify(message),
   })
   return readJson(response, '发送消息失败')
+}
+
+export async function uploadConversationImage(token, conversationId, file) {
+  const formData = new FormData()
+  formData.append('file', file)
+  const response = await fetch(`${API_BASE}/api/conversations/${conversationId}/images`, {
+    method: 'POST',
+    headers: buildHeaders(token),
+    body: formData,
+  })
+  return readJson(response, '上传图片失败')
+}
+
+export async function deleteImage(token, imageId) {
+  const response = await fetch(`${API_BASE}/api/images/${imageId}`, {
+    method: 'DELETE',
+    headers: buildHeaders(token),
+  })
+  return readJson(response, '删除图片失败')
 }
 
 export async function fetchState(token, conversationId) {

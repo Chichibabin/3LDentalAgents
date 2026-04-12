@@ -33,12 +33,37 @@ class TraceEvent(TypedDict, total=False):
     timestamp: str
 
 
+class ImageResource(TypedDict, total=False):
+    image_id: str
+    file_name: str
+    mime_type: str
+    file_path: str
+    url: str
+    uploaded_at: str
+
+
+class VisualToolResult(TypedDict, total=False):
+    tool_name: str
+    tool_version: str
+    status: str
+    image_id: str
+    image_url: str
+    visual_summary: str
+    findings: list[str]
+    likely_conditions: list[str]
+    recommended_followup: list[str]
+    confidence: str
+    raw_response: str
+    error_code: str
+
+
 class TurnRecord(TypedDict, total=False):
     turn_id: str
     user_message: str
     assistant_message: str
     status: str
     events: list[TraceEvent]
+    images: list[ImageResource]
 
 
 class ConversationState(TypedDict, total=False):
@@ -48,6 +73,9 @@ class ConversationState(TypedDict, total=False):
     intent_reason: str
     decision: DecisionType
     slots: dict[str, str]
+    current_images: list[ImageResource]
+    image_references: list[ImageResource]
+    visual_observations: list[VisualToolResult]
     evidence_checklist: list[EvidenceItem]
     missing_evidence: list[str]
     optional_gaps: list[str]

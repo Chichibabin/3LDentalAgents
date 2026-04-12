@@ -2,10 +2,18 @@ llm:
   provider: dashscope
   api_key: "sk-your-api-key"
   base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
-  model: "qwen-plus"
+  model: "qwen3.5-27b"
 
 app:
   host: "127.0.0.1"
   port: 7860
   debug: true
   db_path: "./data/oral-agent.sqlite3"
+  upload_dir: "./data/uploads"
+
+visual_tool:
+  enabled: true
+  api_key: "EMPTY"
+  base_url: "http://127.0.0.1:18001/v1"
+  model: "dentistry-qwen3.5-9b"
+  timeout_seconds: 180

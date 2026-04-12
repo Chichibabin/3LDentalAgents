@@ -16,7 +16,10 @@ class ApiTestCase(unittest.IsolatedAsyncioTestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         settings = Settings(
             llm=LLMSettings(api_key="sk-test-key"),
-            app=AppSettings(db_path=str(Path(self.temp_dir.name) / "test.sqlite3")),
+            app=AppSettings(
+                db_path=str(Path(self.temp_dir.name) / "test.sqlite3"),
+                upload_dir=str(Path(self.temp_dir.name) / "uploads"),
+            ),
         )
         self.app = create_app(settings)
         self.transport = httpx.ASGITransport(app=self.app)
@@ -78,3 +81,37 @@ class ApiTestCase(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "accepted")
+
+    async def test_upload_image_and_fetch_state(self) -> None:
+        headers = await self.auth_headers()
+        conversation_id = (await self.client.post("/api/conversations", headers=headers)).json()["conversation_id"]
+        upload = await self.client.post(
+            f"/api/conversations/{conversation_id}/images",
+            headers=headers,
+            files={"file": ("tooth.png", b"fake-image-bytes", "image/png")},
+        )
+        self.assertEqual(upload.status_code, 200)
+        image = upload.json()["image"]
+        self.assertTrue(image["url"].endswith(f"/api/images/{image['image_id']}?token=" + headers["Authorization"][7:]))
+
+        state = await self.client.get(f"/api/conversations/{conversation_id}/state", headers=headers)
+        self.assertEqual(state.status_code, 200)
+        self.assertEqual(len(state.json()["pending_images"]), 1)
+
+        fetched = await self.client.get(image["url"])
+        self.assertEqual(fetched.status_code, 200)
+        self.assertEqual(fetched.headers["content-type"], "image/png")
+
+    async def test_delete_uploaded_image(self) -> None:
+        headers = await self.auth_headers()
+        conversation_id = (await self.client.post("/api/conversations", headers=headers)).json()["conversation_id"]
+        upload = await self.client.post(
+            f"/api/conversations/{conversation_id}/images",
+            headers=headers,
+            files={"file": ("tooth.png", b"fake-image-bytes", "image/png")},
+        )
+        image_id = upload.json()["image"]["image_id"]
+        deleted = await self.client.delete(f"/api/images/{image_id}", headers=headers)
+        self.assertEqual(deleted.status_code, 200)
+        missing = await self.client.get(upload.json()["image"]["url"])
+        self.assertEqual(missing.status_code, 404)

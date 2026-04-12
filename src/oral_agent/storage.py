@@ -83,6 +83,17 @@ class Storage:
                     timestamp TEXT NOT NULL,
                     FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
                 );
+                CREATE TABLE IF NOT EXISTS images (
+                    image_id TEXT PRIMARY KEY,
+                    conversation_id TEXT NOT NULL,
+                    turn_id TEXT,
+                    file_name TEXT NOT NULL,
+                    mime_type TEXT NOT NULL,
+                    file_path TEXT NOT NULL,
+                    analysis_json TEXT NOT NULL DEFAULT '{}',
+                    uploaded_at TEXT NOT NULL,
+                    FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+                );
                 """
             )
 
@@ -189,6 +200,15 @@ class Storage:
                 "SELECT role, content FROM messages WHERE conversation_id = ? ORDER BY id ASC",
                 (conversation_id,),
             ).fetchall()
+            images = connection.execute(
+                """
+                SELECT image_id, turn_id, file_name, mime_type, file_path, analysis_json, uploaded_at
+                FROM images
+                WHERE conversation_id = ?
+                ORDER BY uploaded_at ASC
+                """,
+                (conversation_id,),
+            ).fetchall()
 
         event_map: dict[str, list[TraceEvent]] = {}
         for row in events:
@@ -205,6 +225,25 @@ class Storage:
                 }
             )
 
+        image_map: dict[str, list[dict[str, Any]]] = {}
+        pending_images: list[dict[str, Any]] = []
+        visual_observations: list[dict[str, Any]] = []
+        for row in images:
+            serialized = {
+                "image_id": row["image_id"],
+                "file_name": row["file_name"],
+                "mime_type": row["mime_type"],
+                "file_path": row["file_path"],
+                "uploaded_at": row["uploaded_at"],
+            }
+            if row["turn_id"]:
+                image_map.setdefault(row["turn_id"], []).append(serialized)
+            else:
+                pending_images.append(serialized)
+            analysis = json.loads(row["analysis_json"] or "{}")
+            if analysis:
+                visual_observations.append(analysis)
+
         serialized_turns: list[TurnRecord] = []
         for row in turns:
             serialized_turns.append(
@@ -214,6 +253,7 @@ class Storage:
                     "assistant_message": row["assistant_message"],
                     "status": row["status"],
                     "events": event_map.get(row["turn_id"], []),
+                    "images": image_map.get(row["turn_id"], []),
                 }
             )
 
@@ -225,6 +265,8 @@ class Storage:
             "last_state": json.loads(conversation["last_state_json"]),
             "processing": False,
             "turns": serialized_turns,
+            "pending_images": pending_images,
+            "visual_observations": visual_observations,
         }
 
     def create_turn(self, conversation_id: str, turn_id: str, user_message: str, created_at: str) -> None:
@@ -242,6 +284,91 @@ class Storage:
                 "UPDATE conversations SET updated_at = ?, title = CASE WHEN title = '新对话' THEN ? ELSE title END WHERE id = ?",
                 (created_at, title, conversation_id),
             )
+
+    def create_image(
+        self,
+        image_id: str,
+        conversation_id: str,
+        file_name: str,
+        mime_type: str,
+        file_path: str,
+        uploaded_at: str,
+    ) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO images (image_id, conversation_id, turn_id, file_name, mime_type, file_path, analysis_json, uploaded_at)
+                VALUES (?, ?, NULL, ?, ?, ?, '{}', ?)
+                """,
+                (image_id, conversation_id, file_name, mime_type, file_path, uploaded_at),
+            )
+            connection.execute(
+                "UPDATE conversations SET updated_at = ? WHERE id = ?",
+                (uploaded_at, conversation_id),
+            )
+
+    def assign_images_to_turn(self, conversation_id: str, turn_id: str, image_ids: list[str]) -> None:
+        if not image_ids:
+            return
+        with self._connect() as connection:
+            placeholders = ",".join("?" for _ in image_ids)
+            connection.execute(
+                f"UPDATE images SET turn_id = ? WHERE conversation_id = ? AND image_id IN ({placeholders})",
+                [turn_id, conversation_id, *image_ids],
+            )
+
+    def update_image_analysis(self, image_id: str, analysis: dict[str, Any]) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                "UPDATE images SET analysis_json = ? WHERE image_id = ?",
+                (json.dumps(analysis, ensure_ascii=False), image_id),
+            )
+
+    def get_images(self, conversation_id: str, image_ids: list[str]) -> list[dict[str, Any]]:
+        if not image_ids:
+            return []
+        placeholders = ",".join("?" for _ in image_ids)
+        with self._connect() as connection:
+            rows = connection.execute(
+                f"""
+                SELECT image_id, conversation_id, turn_id, file_name, mime_type, file_path, analysis_json, uploaded_at
+                FROM images
+                WHERE conversation_id = ? AND image_id IN ({placeholders})
+                ORDER BY uploaded_at ASC
+                """,
+                [conversation_id, *image_ids],
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_image(self, user_id: int, image_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT images.image_id, images.conversation_id, images.turn_id, images.file_name, images.mime_type,
+                       images.file_path, images.analysis_json, images.uploaded_at
+                FROM images
+                JOIN conversations ON conversations.id = images.conversation_id
+                WHERE images.image_id = ? AND conversations.user_id = ?
+                """,
+                (image_id, user_id),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def delete_image(self, user_id: int, image_id: str) -> dict[str, Any] | None:
+        record = self.get_image(user_id, image_id)
+        if record is None:
+            return None
+        with self._connect() as connection:
+            connection.execute("DELETE FROM images WHERE image_id = ?", (image_id,))
+        return record
+
+    def list_image_paths_for_conversation(self, conversation_id: str) -> list[str]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT file_path FROM images WHERE conversation_id = ?",
+                (conversation_id,),
+            ).fetchall()
+        return [str(row["file_path"]) for row in rows]
 
     def append_event(self, conversation_id: str, event: TraceEvent) -> None:
         with self._connect() as connection:

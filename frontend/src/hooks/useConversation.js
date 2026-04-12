@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createConversation, deleteConversation, fetchState, listConversations, openEventStream, sendMessage } from '../api/client'
+import { createConversation, deleteConversation, deleteImage, fetchState, listConversations, openEventStream, sendMessage, uploadConversationImage } from '../api/client'
 
 function buildTurnsFromState(state) {
   return (state.turns || []).map((turn) => ({
@@ -17,6 +17,7 @@ export function useConversation(token, enabled) {
   const [conversationTitle, setConversationTitle] = useState('')
   const [conversationList, setConversationList] = useState([])
   const [turns, setTurns] = useState([])
+  const [pendingImages, setPendingImages] = useState([])
   const [summary, setSummary] = useState({})
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState('')
@@ -77,6 +78,7 @@ export function useConversation(token, enabled) {
         setSummary(latest.last_state || {})
         setConversationTitle(latest.title || '新对话')
         setTurns(buildTurnsFromState(latest))
+        setPendingImages(latest.pending_images || [])
         setScrollTargetTurnId(event.turn_id)
         await loadConversationList()
       }
@@ -98,6 +100,7 @@ export function useConversation(token, enabled) {
     setConversationTitle(latest.title || '新对话')
     setSummary(latest.last_state || {})
     setTurns(buildTurnsFromState(latest))
+    setPendingImages(latest.pending_images || [])
     setProcessing(Boolean(latest.processing))
     await reconnect(id)
     setScrollTargetTurnId((latest.turns || []).at(-1)?.turn_id || '')
@@ -122,6 +125,7 @@ export function useConversation(token, enabled) {
       setConversationId('')
       setConversationList([])
       setTurns([])
+      setPendingImages([])
       setSummary({})
       setProcessing(false)
       return
@@ -136,6 +140,7 @@ export function useConversation(token, enabled) {
           setConversationId('')
           setConversationTitle('')
           setTurns([])
+          setPendingImages([])
           setSummary({})
         }
       } catch (err) {
@@ -146,16 +151,17 @@ export function useConversation(token, enabled) {
     return () => closeStream()
   }, [enabled, token])
 
-  const submit = async (message) => {
+  const submit = async (message, imageIds = []) => {
     if (!conversationId || processing) return
     setProcessing(true)
     setError('')
     try {
-      await sendMessage(token, conversationId, message)
+      await sendMessage(token, conversationId, { message, image_ids: imageIds })
       const latest = await fetchState(token, conversationId)
       setConversationTitle(latest.title || conversationTitle)
       setSummary(latest.last_state || {})
       setTurns(buildTurnsFromState(latest))
+      setPendingImages(latest.pending_images || [])
       setScrollTargetTurnId((latest.turns || []).at(-1)?.turn_id || '')
       await loadConversationList()
     } catch (err) {
@@ -174,10 +180,28 @@ export function useConversation(token, enabled) {
         setConversationId('')
         setConversationTitle('')
         setTurns([])
+        setPendingImages([])
         setSummary({})
         setProcessing(false)
       }
     }
+  }
+
+  const uploadImages = async (files) => {
+    if (!conversationId || !files?.length) return []
+    const uploaded = []
+    for (const file of files) {
+      const payload = await uploadConversationImage(token, conversationId, file)
+      uploaded.push(payload.image)
+    }
+    const latest = await fetchState(token, conversationId)
+    setPendingImages(latest.pending_images || uploaded)
+    return uploaded
+  }
+
+  const removePendingImage = async (imageId) => {
+    await deleteImage(token, imageId)
+    setPendingImages((prev) => prev.filter((image) => image.image_id !== imageId))
   }
 
   const toggleTurn = (turnId) => {
@@ -189,6 +213,7 @@ export function useConversation(token, enabled) {
     conversationTitle,
     conversationList,
     turns,
+    pendingImages,
     summary,
     processing,
     error,
@@ -197,6 +222,8 @@ export function useConversation(token, enabled) {
     openConversation,
     removeConversation,
     submit,
+    uploadImages,
+    removePendingImage,
     toggleTurn,
   }
 }

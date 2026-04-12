@@ -25,6 +25,9 @@ def conversation_text(state: ConversationState) -> str:
     for message in messages:
         role = "用户" if message.get("role") == "user" else "系统"
         lines.append(f"{role}: {message.get('content', '')}")
+    for observation in state.get("visual_observations", [])[-3:]:
+        if observation.get("status") == "ok" and observation.get("visual_summary"):
+            lines.append(f"视觉工具: {observation.get('visual_summary', '')}")
     lines.append(f"用户: {state.get('user_input', '')}")
     return "\n".join(lines[-12:])
 
@@ -185,6 +188,7 @@ def determine_sufficiency(intent: str, slots: dict[str, str]) -> tuple[str, list
                 slots.get("treatment_history"),
                 slots.get("swelling"),
                 slots.get("fever"),
+                slots.get("visual_summary"),
             ]
             if value
         )
@@ -198,13 +202,13 @@ def determine_sufficiency(intent: str, slots: dict[str, str]) -> tuple[str, list
     elif intent == "post_op_guidance":
         if not slots.get("post_op_context"):
             blocking.append("请说明是做了哪种治疗，以及现在是术后第几天")
-        if not slots.get("symptom") and not any(slots.get(key) for key in ["swelling", "fever", "bleeding", "bad_odor"]):
+        if not slots.get("symptom") and not any(slots.get(key) for key in ["swelling", "fever", "bleeding", "bad_odor", "visual_summary"]):
             blocking.append("请说明现在最主要的表现，比如疼痛、红肿、异味、渗血或发热")
         sufficient = not blocking
     elif intent == "prevention_or_sensitivity":
-        if not (slots.get("symptom") or slots.get("pain_trigger")):
+        if not (slots.get("symptom") or slots.get("pain_trigger") or slots.get("visual_summary")):
             blocking.append("请说明你最主要的不适，或是什么情况下最容易出现问题")
-        if not (slots.get("pain_trigger") or slots.get("duration") or slots.get("severity")):
+        if not (slots.get("pain_trigger") or slots.get("duration") or slots.get("severity") or slots.get("visual_summary")):
             blocking.append("请补充这种情况通常在什么场景下出现，以及会持续多久或有多明显")
         sufficient = not blocking
         if not slots.get("tooth_position"):

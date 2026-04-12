@@ -14,7 +14,10 @@ class ConversationServiceTestCase(unittest.IsolatedAsyncioTestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         settings = Settings(
             llm=LLMSettings(api_key="sk-test-key"),
-            app=AppSettings(db_path=str(Path(self.temp_dir.name) / "service.sqlite3")),
+            app=AppSettings(
+                db_path=str(Path(self.temp_dir.name) / "service.sqlite3"),
+                upload_dir=str(Path(self.temp_dir.name) / "uploads"),
+            ),
         )
         self.service = ConversationService(settings)
         self.user_id = self.service.storage.create_user("alice", hash_password("secret123"), "2025-01-01T00:00:00+00:00")
