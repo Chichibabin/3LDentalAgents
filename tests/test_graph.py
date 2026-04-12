@@ -23,7 +23,7 @@ class BuildGraphTestCase(unittest.TestCase):
         graph = build_graph()
         result = graph.invoke(
             {
-                "user_input": "右下后槽牙这几天喝冷水就疼，昨晚也疼。",
+                "user_input": "右下后槽牙这几天喝冷水就疼，昨晚也疼，以前补过。",
                 "conversation_history": [],
                 "slots": {},
                 "trace": [],
@@ -31,3 +31,4 @@ class BuildGraphTestCase(unittest.TestCase):
         )
         self.assertEqual(result["stop_reason"], "completed")
         self.assertIn("final_answer", result)
+        self.assertEqual(result["decision"], "provide_guidance")

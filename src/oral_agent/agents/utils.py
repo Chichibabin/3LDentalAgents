@@ -5,6 +5,20 @@ import re
 from oral_agent.state import ConversationState
 
 
+DURATION_PATTERNS = [
+    r"\d+[-到至~]?\d*秒",
+    r"\d+[-到至~]?\d*分钟",
+    r"\d+天",
+    r"\d+周",
+    r"\d+个月",
+    r"第\d+天",
+    r"昨晚",
+    r"今天",
+    r"最近",
+    r"几天",
+]
+
+
 def conversation_text(state: ConversationState) -> str:
     messages = state.get("conversation_history", [])
     lines = []
@@ -16,7 +30,14 @@ def conversation_text(state: ConversationState) -> str:
 
 
 def clean_slots(slots: dict[str, str]) -> dict[str, str]:
-    return {key: value for key, value in slots.items() if isinstance(value, str) and value.strip()}
+    cleaned: dict[str, str] = {}
+    for key, value in slots.items():
+        if isinstance(value, list):
+            if value:
+                cleaned[key] = "；".join(str(item) for item in value if str(item).strip())
+        elif isinstance(value, str) and value.strip():
+            cleaned[key] = value.strip()
+    return cleaned
 
 
 def unique_list(items: list[str]) -> list[str]:
@@ -27,17 +48,155 @@ def unique_list(items: list[str]) -> list[str]:
     return seen
 
 
-def pick_first(text: str, options: list[str]) -> str:
-    for option in options:
-        if option in text:
-            return option
-    return ""
-
-
-def pick_duration(text: str) -> str:
-    patterns = [r"\d+天", r"\d+周", r"\d+个月", r"昨晚", r"今天", r"几天"]
+def find_first(text: str, patterns: list[str]) -> str:
     for pattern in patterns:
         match = re.search(pattern, text)
         if match:
             return match.group(0)
     return ""
+
+
+def detect_negatives(text: str) -> list[str]:
+    negatives = []
+    mapping = {
+        "无明显龋坏": [r"无明显龋坏", r"没有明显龋坏", r"看不出龋坏"],
+        "无肿胀": [r"没有肿", r"无肿胀", r"不肿"],
+        "无发热": [r"没有发热", r"无发热", r"不发热"],
+        "无明显出血": [r"没有出血", r"无出血", r"不出血"],
+        "目前不疼": [r"其实不疼", r"不疼", r"现在不疼"],
+    }
+    for label, patterns in mapping.items():
+        if any(re.search(pattern, text) for pattern in patterns):
+            negatives.append(label)
+    return negatives
+
+
+def parse_slots_from_text(user_input: str) -> dict[str, str | list[str]]:
+    symptom_keywords = [
+        ("敏感", [r"敏感", r"酸痛", r"酸", r"喝酸.*疼", r"冷热刺激疼", r"一喝.*就疼"]),
+        ("疼痛", [r"疼", r"痛", r"隐隐作痛", r"跳痛", r"自发痛"]),
+        ("肿胀", [r"肿", r"脸肿", r"肿胀"]),
+        ("出血", [r"出血", r"渗血"]),
+        ("发白", [r"发白", r"白色"]),
+        ("异味", [r"异味", r"臭", r"恶臭"]),
+    ]
+    trigger_keywords = [
+        ("冷刺激", [r"冷水", r"冰", r"冷"]),
+        ("热刺激", [r"热水", r"热"]),
+        ("酸刺激", [r"酸", r"酸汽水", r"可乐", r"碳酸饮料"]),
+        ("甜刺激", [r"甜", r"甜食"]),
+        ("咬合刺激", [r"咬", r"咬东西", r"咬合"]),
+        ("夜间发作", [r"夜间", r"昨晚"]),
+    ]
+    treatment_contexts = [
+        ("拔牙后", [r"拔牙后", r"拔完牙"]),
+        ("根管后", [r"根管后", r"做了根管"]),
+        ("补牙后", [r"补牙后", r"补过"]),
+        ("种植后", [r"种植后", r"种牙后"]),
+    ]
+    position_patterns = [r"左上", r"右上", r"左下", r"右下", r"门牙", r"智齿", r"后槽牙", r"大牙", r"上牙", r"下牙"]
+    severity_patterns = [r"[1-9]分", r"轻微", r"明显", r"剧烈", r"越来越重"]
+
+    symptoms = [label for label, patterns in symptom_keywords if any(re.search(pattern, user_input) for pattern in patterns)]
+    triggers = [label for label, patterns in trigger_keywords if any(re.search(pattern, user_input) for pattern in patterns)]
+    treatments = [label for label, patterns in treatment_contexts if any(re.search(pattern, user_input) for pattern in patterns)]
+
+    return {
+        "tooth_position": find_first(user_input, position_patterns),
+        "symptom": "、".join(symptoms),
+        "duration": find_first(user_input, DURATION_PATTERNS),
+        "pain_trigger": "、".join(triggers),
+        "treatment_history": "、".join(treatments),
+        "post_op_context": find_first(user_input, [r"第\d+天", r"术后\d+天", r"拔牙后\d+天", r"种植后\d+天", r"根管后\d+天", r"补牙后\d+天"]) or ("、".join(treatments) if treatments else ""),
+        "severity": find_first(user_input, severity_patterns),
+        "swelling": "有肿胀" if re.search(r"肿|肿胀|脸肿", user_input) else "",
+        "fever": "有发热" if re.search(r"发热|低热|烧", user_input) else "",
+        "bleeding": "有出血" if re.search(r"出血|渗血", user_input) else "",
+        "bad_odor": "有异味" if re.search(r"异味|恶臭|臭味", user_input) else "",
+        "negatives": detect_negatives(user_input),
+    }
+
+
+def intent_from_text(user_input: str, slots: dict[str, str | list[str]]) -> tuple[str, str]:
+    text = user_input.lower()
+    if any(keyword in text for keyword in ["拔牙后", "术后", "种植后", "补牙后", "根管后"]):
+        return "post_op_guidance", "明确存在术后或治疗后恢复语境。"
+    if any(keyword in text for keyword in ["必须做", "要不要拔", "要拔吗", "根管治疗", "值不值得", "要不要做", "治疗方案", "费用"]):
+        return "treatment_decision", "用户重点在治疗选择而不是单纯描述症状。"
+    if any(keyword in text for keyword in ["酸汽水", "酸", "甜", "刷牙敏感", "冷热敏感", "敏感"]) and not any(
+        keyword in text for keyword in ["肿", "发热", "夜间", "自发痛", "跳痛"]
+    ):
+        return "prevention_or_sensitivity", "更像刺激敏感或日常管理问题。"
+    oral_keywords = ["牙", "口腔", "牙龈", "疼", "肿", "出血", "冷热", "拔牙", "种植", "敏感", "酸"]
+    if not any(keyword in user_input for keyword in oral_keywords):
+        return "unclear_or_non_oral", "当前输入缺少明确的口腔相关信息。"
+    return "symptom_assessment", "主要是在描述症状并寻求原因或分诊建议。"
+
+
+def determine_sufficiency(intent: str, slots: dict[str, str]) -> tuple[str, list[str], list[str], list[dict[str, str]], str]:
+    checklist_map = {
+        "symptom_assessment": [
+            {"dimension": "主要不适", "importance": "判断病变类型的基础", "data_type": "文本"},
+            {"dimension": "持续时间", "importance": "区分短暂敏感与进行性炎症", "data_type": "文本"},
+            {"dimension": "刺激诱因", "importance": "帮助判断敏感、龋病或牙髓问题", "data_type": "文本"},
+            {"dimension": "牙位", "importance": "明确病变部位", "data_type": "文本"},
+        ],
+        "treatment_decision": [
+            {"dimension": "当前治疗问题", "importance": "明确用户在纠结什么治疗", "data_type": "文本"},
+            {"dimension": "症状和病史", "importance": "判断治疗决策背景", "data_type": "文本"},
+            {"dimension": "既往检查/医生建议", "importance": "影响方案判断", "data_type": "文本"},
+        ],
+        "post_op_guidance": [
+            {"dimension": "术后时间", "importance": "判断是否符合恢复阶段", "data_type": "文本"},
+            {"dimension": "当前表现", "importance": "区分正常恢复与并发症", "data_type": "文本"},
+            {"dimension": "高风险信号", "importance": "识别感染或急症", "data_type": "文本"},
+        ],
+        "prevention_or_sensitivity": [
+            {"dimension": "刺激类型", "importance": "区分酸蚀与冷热敏感", "data_type": "文本"},
+            {"dimension": "疼痛持续时间", "importance": "判断是否只是短暂敏感", "data_type": "文本"},
+            {"dimension": "是否局限于单颗牙", "importance": "识别局部病变", "data_type": "文本"},
+        ],
+        "unclear_or_non_oral": [
+            {"dimension": "是否属于口腔问题", "importance": "确定是否进入口腔问诊流程", "data_type": "文本"},
+        ],
+    }
+    blocking: list[str] = []
+    optional: list[str] = []
+
+    if intent == "symptom_assessment":
+        if not slots.get("symptom"):
+            blocking.append("请说明最主要的不适是疼痛、敏感、肿胀还是出血")
+        if not slots.get("duration"):
+            optional.append("可以补充这种不适持续了多久")
+        if not slots.get("pain_trigger"):
+            optional.append("可以补充是冷、热、酸、甜还是咬东西时更明显")
+        if not slots.get("tooth_position"):
+            optional.append("如果方便，请补充大致牙位")
+        sufficient = bool(slots.get("symptom") and (slots.get("duration") or slots.get("pain_trigger")))
+    elif intent == "treatment_decision":
+        if not (slots.get("treatment_history") or slots.get("symptom") or slots.get("post_op_context")):
+            blocking.append("请说明医生建议的治疗是什么，以及你目前有哪些症状或检查结论")
+        sufficient = True if not blocking else False
+        if not slots.get("tooth_position"):
+            optional.append("如果知道患牙位置，也可以补充")
+    elif intent == "post_op_guidance":
+        if not slots.get("post_op_context"):
+            blocking.append("请说明是做了哪种治疗，以及现在是术后第几天")
+        if not slots.get("symptom") and not any(slots.get(key) for key in ["swelling", "fever", "bleeding", "bad_odor"]):
+            blocking.append("请说明现在最主要的表现，比如疼痛、红肿、异味、渗血或发热")
+        sufficient = not blocking
+    elif intent == "prevention_or_sensitivity":
+        if not slots.get("pain_trigger"):
+            blocking.append("请说明是酸、甜、冷、热还是刷牙时更容易不舒服")
+        if not slots.get("duration"):
+            blocking.append("请说明每次刺激后不适会持续多久，比如几秒还是几分钟")
+        sufficient = not blocking
+        if not slots.get("tooth_position"):
+            optional.append("如果能分清是某一颗牙还是一片区域，会更有帮助")
+    else:
+        blocking.append("请先说明是否是牙齿、牙龈或术后恢复方面的问题")
+        sufficient = False
+
+    sufficiency_status = "sufficient" if sufficient else "insufficient"
+    reasoning_summary = "当前关键信息已足以给出保守初步建议。" if sufficient else "当前仍有阻断性信息缺口，需要继续澄清。"
+    return sufficiency_status, blocking[:2], optional[:3], checklist_map[intent], reasoning_summary
