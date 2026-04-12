@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config.local.yaml"
+EXAMPLE_CONFIG_PATH = PROJECT_ROOT / "config.example.yaml"
+
+
+class ConfigLoadError(RuntimeError):
+    """Raised when the local configuration file is missing or invalid."""
+
+
+class LLMSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str = "dashscope"
+    api_key: str
+    base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    model: str = "qwen-plus"
+
+    @field_validator("provider")
+    @classmethod
+    def validate_provider(cls, value: str) -> str:
+        value = value.strip()
+        if value != "dashscope":
+            raise ValueError("llm.provider must be 'dashscope'.")
+        return value
+
+    @field_validator("api_key")
+    @classmethod
+    def validate_api_key(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("llm.api_key must not be empty.")
+        return value
+
+    @field_validator("base_url")
+    @classmethod
+    def validate_base_url(cls, value: str) -> str:
+        value = value.strip()
+        if not value.startswith(("http://", "https://")):
+            raise ValueError("llm.base_url must start with http:// or https://.")
+        return value.rstrip("/")
+
+    @field_validator("model")
+    @classmethod
+    def validate_model(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("llm.model must not be empty.")
+        return value
+
+
+class AppSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    host: str = "127.0.0.1"
+    port: int = 7860
+    debug: bool = True
+
+    @field_validator("host")
+    @classmethod
+    def validate_host(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("app.host must not be empty.")
+        return value
+
+    @field_validator("port")
+    @classmethod
+    def validate_port(cls, value: int) -> int:
+        if not (1 <= value <= 65535):
+            raise ValueError("app.port must be between 1 and 65535.")
+        return value
+
+
+class Settings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    llm: LLMSettings
+    app: AppSettings
+
+
+def _read_yaml(path: Path) -> dict[str, Any]:
+    try:
+        with path.open("r", encoding="utf-8") as file:
+            data = yaml.safe_load(file) or {}
+    except yaml.YAMLError as exc:
+        raise ConfigLoadError(f"Failed to parse YAML in {path}: {exc}") from exc
+
+    if not isinstance(data, dict):
+        raise ConfigLoadError(f"Config file {path} must contain a top-level mapping.")
+
+    return data
+
+
+def load_settings(config_path: str | Path | None = None) -> Settings:
+    path = Path(config_path).expanduser().resolve() if config_path else DEFAULT_CONFIG_PATH
+
+    if not path.exists():
+        raise ConfigLoadError(
+            "Missing local config file: "
+            f"{path}. Copy {EXAMPLE_CONFIG_PATH} to {path.name} and fill in your API key."
+        )
+
+    payload = _read_yaml(path)
+
+    try:
+        return Settings.model_validate(payload)
+    except ValidationError as exc:
+        raise ConfigLoadError(
+            f"Invalid config file {path}. Please check the required fields in {EXAMPLE_CONFIG_PATH}.\n{exc}"
+        ) from exc
