@@ -97,6 +97,7 @@ class DentalImageTool:
                     ],
                 },
             ],
+            extra_body={"enable_thinking": False},
         )
         return response.choices[0].message.content or ""
 

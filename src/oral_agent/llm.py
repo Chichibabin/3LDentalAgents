@@ -30,6 +30,7 @@ class DashScopeClient:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
+            extra_body={"enable_thinking": False},
         )
         content = response.choices[0].message.content or "{}"
         return extract_json_object(content)
