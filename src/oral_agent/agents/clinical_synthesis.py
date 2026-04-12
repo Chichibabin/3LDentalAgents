@@ -18,7 +18,15 @@ class ClinicalSynthesisAgent(BaseAgent):
         conversation = conversation_text(state)
         blocking_gaps = state.get("missing_evidence", [])
         optional_gaps = state.get("optional_gaps", []) if isinstance(state.get("optional_gaps"), list) else []
-        result = self._llm_result(conversation, state.get("intent", "unclear_or_non_oral"), state.get("slots", {}), blocking_gaps, optional_gaps) if self.client else self._heuristic_result(state)
+        result = (
+            self.use_fallback_on_error(
+                callback,
+                lambda: self._llm_result(conversation, state.get("intent", "unclear_or_non_oral"), state.get("slots", {}), blocking_gaps, optional_gaps),
+                lambda: self._heuristic_result(state),
+            )
+            if self.client
+            else self._heuristic_result(state)
+        )
         payload = {
             "clinical_summary": result.get("clinical_summary", ""),
             "care_plan": result.get("care_plan", []),

@@ -1,16 +1,15 @@
 import { DeveloperModeToggle } from './DeveloperModeToggle'
 
-export function ConversationHeader({ developerMode, setDeveloperMode, onNewConversation }) {
+export function ConversationHeader({ developerMode, setDeveloperMode, onNewConversation, title }) {
   return (
-    <header className="conversation-header">
+    <header className="conversation-header compact">
       <div>
-        <p className="eyebrow">口腔健康助手</p>
-        <h1>口腔医疗问诊助手</h1>
-        <p className="muted">你可以在这里描述牙痛、肿胀、术后恢复等问题，系统会逐步收集信息并给出分诊建议。</p>
+        <p className="eyebrow">在线问诊</p>
+        <h1>{title || '新对话'}</h1>
       </div>
       <div className="header-actions">
         <DeveloperModeToggle enabled={developerMode} onChange={setDeveloperMode} />
-        <button type="button" onClick={onNewConversation}>新建对话</button>
+        <button type="button" className="secondary" onClick={onNewConversation}>新建对话</button>
       </div>
     </header>
   )

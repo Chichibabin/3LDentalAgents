@@ -8,3 +8,4 @@ app:
   host: "127.0.0.1"
   port: 7860
   debug: true
+  db_path: "./data/oral-agent.sqlite3"

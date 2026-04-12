@@ -1,18 +1,34 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from oral_agent.config import Settings, load_settings
+from oral_agent.security import generate_token, hash_password, verify_password
 from oral_agent.services.conversations import ConversationService
+from oral_agent.storage import IntegrityConflict
 
 
 class MessageRequest(BaseModel):
     message: str
+
+
+class CredentialsRequest(BaseModel):
+    username: str
+    password: str
+
+    @field_validator("username", "password")
+    @classmethod
+    def validate_non_empty(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be empty")
+        return value
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -37,15 +53,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def health() -> JSONResponse:
         return JSONResponse({"status": "ok"})
 
+    @app.post("/api/auth/register")
+    async def register(payload: CredentialsRequest) -> dict:
+        try:
+            user_id = service.storage.create_user(payload.username, hash_password(payload.password), _now())
+        except IntegrityConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        token = generate_token()
+        service.storage.create_auth_session(user_id, token, _now())
+        return {"token": token, "user": {"id": user_id, "username": payload.username}}
+
+    @app.post("/api/auth/login")
+    async def login(payload: CredentialsRequest) -> dict:
+        user = service.storage.get_user_by_username(payload.username)
+        if user is None or not verify_password(payload.password, user["password_hash"]):
+            raise HTTPException(status_code=401, detail="invalid_credentials")
+        token = generate_token()
+        service.storage.create_auth_session(int(user["id"]), token, _now())
+        return {"token": token, "user": {"id": user["id"], "username": user["username"]}}
+
+    @app.get("/api/auth/me")
+    async def me(request: Request) -> dict:
+        user = _require_user(service, request)
+        return {"user": {"id": user["id"], "username": user["username"]}}
+
+    @app.get("/api/conversations")
+    async def list_conversations(request: Request) -> dict:
+        user = _require_user(service, request)
+        return {"items": service.list_conversations(int(user["id"]))}
+
     @app.post("/api/conversations")
-    async def create_conversation() -> dict:
-        session = service.create_conversation()
-        return {"conversation_id": session.id}
+    async def create_conversation(request: Request) -> dict:
+        user = _require_user(service, request)
+        return service.create_conversation(int(user["id"]))
 
     @app.post("/api/conversations/{conversation_id}/messages")
-    async def send_message(conversation_id: str, payload: MessageRequest) -> dict:
+    async def send_message(conversation_id: str, payload: MessageRequest, request: Request) -> dict:
+        user = _require_user(service, request)
         try:
-            await service.submit_message(conversation_id, payload.message)
+            await service.submit_message(int(user["id"]), conversation_id, payload.message)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="conversation_not_found") from exc
         except RuntimeError as exc:
@@ -53,17 +99,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "accepted"}
 
     @app.get("/api/conversations/{conversation_id}/state")
-    async def get_state(conversation_id: str) -> dict:
+    async def get_state(conversation_id: str, request: Request) -> dict:
+        user = _require_user(service, request)
         try:
-            session = service.get_session(conversation_id)
+            return service.get_state(int(user["id"]), conversation_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="conversation_not_found") from exc
-        return service.serialize_state(session)
 
     @app.get("/api/conversations/{conversation_id}/events")
-    async def events(conversation_id: str) -> StreamingResponse:
+    async def events(conversation_id: str, request: Request, token: str | None = Query(default=None)) -> StreamingResponse:
+        user = _require_user(service, request, token)
         try:
-            queue = await service.add_subscriber(conversation_id)
+            queue = await service.add_subscriber(int(user["id"]), conversation_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="conversation_not_found") from exc
 
@@ -92,5 +139,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
+def _require_user(service: ConversationService, request: Request, token: str | None = None) -> dict:
+    resolved = token or _token_from_header(request)
+    if not resolved:
+        raise HTTPException(status_code=401, detail="missing_auth")
+    user = service.storage.get_user_by_token(resolved)
+    if user is None:
+        raise HTTPException(status_code=401, detail="invalid_auth")
+    return user
+
+
+def _token_from_header(request: Request) -> str:
+    header = request.headers.get("Authorization", "")
+    if header.startswith("Bearer "):
+        return header[7:].strip()
+    return ""
+
+
 def _format_sse(event: dict) -> str:
     return f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()

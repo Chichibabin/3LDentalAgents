@@ -38,3 +38,17 @@ class BaseAgent:
         return state.get("trace", []) + [
             self.emit(phase, message, payload, callback, title=title, next_action=next_action)
         ]
+
+    def use_fallback_on_error(self, callback: EventCallback | None, llm_call, heuristic_call):
+        try:
+            return llm_call()
+        except Exception as exc:
+            self.emit(
+                "update",
+                "模型结构化输出异常，已切换为规则兜底继续本轮问诊。",
+                {"error": str(exc)},
+                callback,
+                title="兜底已启用",
+                next_action="继续生成当前节点结果",
+            )
+            return heuristic_call()

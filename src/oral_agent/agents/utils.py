@@ -152,7 +152,7 @@ def determine_sufficiency(intent: str, slots: dict[str, str]) -> tuple[str, list
         "post_op_guidance": [
             {"dimension": "术后时间", "importance": "判断是否符合恢复阶段", "data_type": "文本"},
             {"dimension": "当前表现", "importance": "区分正常恢复与并发症", "data_type": "文本"},
-            {"dimension": "高风险信号", "importance": "识别感染或急症", "data_type": "文本"},
+            {"dimension": "高风险征象", "importance": "识别感染或急症", "data_type": "文本"},
         ],
         "prevention_or_sensitivity": [
             {"dimension": "刺激类型", "importance": "区分酸蚀与冷热敏感", "data_type": "文本"},

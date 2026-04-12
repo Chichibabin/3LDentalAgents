@@ -1,6 +1,17 @@
+import { useEffect, useRef } from 'react'
 import { TurnEventPanel } from './TurnEventPanel'
 
-export function MessageList({ turns, developerMode, onToggleTurn }) {
+export function MessageList({ turns, developerMode, onToggleTurn, scrollTargetTurnId }) {
+  const assistantRefs = useRef({})
+
+  useEffect(() => {
+    if (!scrollTargetTurnId) return
+    const target = assistantRefs.current[scrollTargetTurnId]
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    }
+  }, [scrollTargetTurnId, turns])
+
   if (!turns.length) {
     return <div className="empty-state">先说说你现在的口腔问题，我们会在对话中一步步补齐关键信息。</div>
   }
@@ -14,17 +25,19 @@ export function MessageList({ turns, developerMode, onToggleTurn }) {
             <p>{turn.user_message}</p>
           </div>
           <TurnEventPanel turn={turn} developerMode={developerMode} onToggle={onToggleTurn} />
-          {turn.assistant_message ? (
-            <div className="bubble assistant">
-              <span className="bubble-role">问诊助手</span>
-              <p>{turn.assistant_message}</p>
-            </div>
-          ) : (
-            <div className="bubble assistant pending">
-              <span className="bubble-role">问诊助手</span>
-              <p>正在整理本轮建议...</p>
-            </div>
-          )}
+          <div ref={(element) => { assistantRefs.current[turn.turn_id] = element }}>
+            {turn.assistant_message ? (
+              <div className="bubble assistant">
+                <span className="bubble-role">问诊助手</span>
+                <p>{turn.assistant_message}</p>
+              </div>
+            ) : (
+              <div className="bubble assistant pending">
+                <span className="bubble-role">问诊助手</span>
+                <p>正在整理本轮建议...</p>
+              </div>
+            )}
+          </div>
         </section>
       ))}
     </div>

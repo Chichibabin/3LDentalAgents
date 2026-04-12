@@ -16,7 +16,15 @@ class RouterAgent(BaseAgent):
     def run(self, state: ConversationState, callback: EventCallback | None = None) -> ConversationState:
         self.emit("start", "正在解析当前问题属于哪种问诊路径。", None, callback, title="意图解析", next_action="提取关键症状与风险信息")
         conversation = conversation_text(state)
-        result = self._llm_result(conversation, state["user_input"]) if self.client else self._heuristic_result(state["user_input"])
+        result = (
+            self.use_fallback_on_error(
+                callback,
+                lambda: self._llm_result(conversation, state["user_input"]),
+                lambda: self._heuristic_result(state["user_input"]),
+            )
+            if self.client
+            else self._heuristic_result(state["user_input"])
+        )
         slots = {**state.get("slots", {}), **clean_slots(result.get("slots", {}))}
         suggested_path = result.get("suggested_path", "should_followup")
         decision = "provide_guidance" if suggested_path == "can_synthesize" else "ask_followup"

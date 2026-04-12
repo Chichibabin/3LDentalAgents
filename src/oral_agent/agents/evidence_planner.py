@@ -16,7 +16,15 @@ class EvidencePlannerAgent(BaseAgent):
     def run(self, state: ConversationState, callback: EventCallback | None = None) -> ConversationState:
         self.emit("start", "正在检查当前信息是否足够支撑初步判断。", None, callback, title="证据评估", next_action="区分阻断性缺口与可选补充信息")
         conversation = conversation_text(state)
-        result = self._llm_result(conversation, state.get("intent", "unclear_or_non_oral"), state.get("slots", {})) if self.client else self._heuristic_result(state)
+        result = (
+            self.use_fallback_on_error(
+                callback,
+                lambda: self._llm_result(conversation, state.get("intent", "unclear_or_non_oral"), state.get("slots", {})),
+                lambda: self._heuristic_result(state),
+            )
+            if self.client
+            else self._heuristic_result(state)
+        )
         blocking = result.get("blocking_gaps", [])
         optional = result.get("optional_gaps", [])
         sufficiency_status = result.get("sufficiency_status", "insufficient")
@@ -28,9 +36,9 @@ class EvidencePlannerAgent(BaseAgent):
             "blocking_gaps": blocking,
             "optional_gaps": optional,
             "branch_taken": "synthesis" if decision == "provide_guidance" else "inquiry",
-            "reasoning_summary": result.get("reasoning_summary", ""),
+            "reasoning_summary": self._grounded_summary(state, sufficiency_status, blocking, optional, decision),
         }
-        readable = result.get("reasoning_summary", "当前已完成证据评估。")
+        readable = payload["reasoning_summary"]
         return {
             "evidence_checklist": result.get("evidence_checklist", []),
             "missing_evidence": blocking,
@@ -64,3 +72,38 @@ class EvidencePlannerAgent(BaseAgent):
             "optional_gaps": optional,
             "next_action": "synthesis" if sufficiency_status == "sufficient" else "inquiry",
         }
+
+    def _grounded_summary(
+        self,
+        state: ConversationState,
+        sufficiency_status: str,
+        blocking: list[str],
+        optional: list[str],
+        decision: str,
+    ) -> str:
+        slots = state.get("slots", {})
+        known_facts: list[str] = []
+        if slots.get("symptom"):
+            known_facts.append(f"目前已知主要问题是{slots['symptom']}")
+        if slots.get("duration"):
+            known_facts.append(f"症状已持续{slots['duration']}")
+        if slots.get("pain_trigger"):
+            known_facts.append(f"在{slots['pain_trigger']}时更明显")
+        if slots.get("tooth_position"):
+            known_facts.append(f"部位大致在{slots['tooth_position']}")
+        explicit_negatives = slots.get("negatives", "")
+        if explicit_negatives:
+            known_facts.append(f"用户明确补充了{explicit_negatives}")
+
+        if known_facts:
+            prefix = "；".join(known_facts[:4]) + "。"
+        else:
+            prefix = "目前用户已提供了部分病情信息。"
+
+        if sufficiency_status == "sufficient" and decision == "provide_guidance":
+            return prefix + "基于这些已明确的信息，当前已足以先给出保守的初步建议；对尚未提及的症状，不能视为已经排除。"
+        if blocking:
+            return prefix + "但目前仍有关键问题未澄清，继续追问后才能给出更稳妥的建议。"
+        if optional:
+            return prefix + "当前可以先给出保守建议，后续如能补充更多细节会更有帮助。"
+        return prefix + "当前已完成证据评估。"

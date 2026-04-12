@@ -21,7 +21,7 @@ def build_router_prompts(conversation: str, user_input: str) -> tuple[str, str]:
         目标：
         1. 识别本轮真正的主要诉求，而不是只抓住单个词。
         2. 提取对后续判断有价值的结构化槽位。
-        3. 识别否定信息、时间表达、诱发因素、治疗上下文和高风险信号。
+        3. 识别否定信息、时间表达、诱发因素、治疗上下文和高风险征象。
         4. 避免被某个单独样例或触发词牵着走，要根据整体上下文判断用户是在问分诊、治疗选择、术后观察，还是日常护理。
 
         可选 intent：
@@ -37,6 +37,7 @@ def build_router_prompts(conversation: str, user_input: str) -> tuple[str, str]:
         - 用户若重点在“怎么护理、怎么预防、要不要换牙膏、是不是生活习惯导致”，优先考虑 prevention_or_sensitivity。
         - 用户若重点在“这是什么问题、是不是严重、需不需要尽快就医”，优先考虑 symptom_assessment。
         - 必须识别否定证据，例如“没有肿”“其实不疼”“没有发热”；但不要因为缺少某个固定槽位就机械降级。
+        - 用户未提及的症状不能视为不存在，更不能写成“已排除”。
         - 若同一输入中有前后矛盾，不要指责用户；把 conflict_notes 写出来，并尽量进入澄清或保守路径。
         - 只输出 JSON，不要输出任何额外说明。
         """
@@ -56,7 +57,7 @@ def build_router_prompts(conversation: str, user_input: str) -> tuple[str, str]:
           "chief_concern": "一句话概括用户最核心的问题",
           "intent_reason": "为什么这样判断",
           "suggested_path": "should_followup|can_synthesize",
-          "suspected_risk_flags": ["列出高风险信号，没有则空数组"],
+          "suspected_risk_flags": ["列出需要警惕的危险信号，没有则空数组"],
           "conflict_notes": ["列出前后不一致或不确定点，没有则空数组"],
           "slots": {{
             "tooth_position": "",
@@ -80,7 +81,7 @@ def build_router_prompts(conversation: str, user_input: str) -> tuple[str, str]:
 
 def build_evidence_planner_prompts(conversation: str, intent: str, slots: dict[str, str]) -> tuple[str, str]:
     path_focus = {
-        "symptom_assessment": "关注主要不适、病程变化、诱发或缓解因素、部位、功能影响及红旗信号，用于判断是否能给出保守分诊建议。",
+        "symptom_assessment": "关注主要不适、病程变化、诱发或缓解因素、部位、功能影响及高风险征象，用于判断是否能给出保守分诊建议。",
         "treatment_decision": "关注当前症状强度、既往检查/影像、医生建议、治疗目标、保牙意愿与风险收益。",
         "post_op_guidance": "关注术后第几天、红肿、渗血、异味、发热、疼痛趋势、张口受限等并发症信号。",
         "prevention_or_sensitivity": "关注用户的日常护理诉求、可能诱因、症状模式、持续性和是否需要进一步排查，而不是只围绕某几个刺激词。",
@@ -97,6 +98,7 @@ def build_evidence_planner_prompts(conversation: str, intent: str, slots: dict[s
         - 只有 blocking_gaps 才会强制触发追问。
         - 如果信息已经足以给出保守初步建议，请把 sufficiency_status 设为 sufficient。
         - 判断标准应具有泛用性，不要围绕某几个固定症状样例写死逻辑。
+        - 只能基于用户已明确提供的信息做判断；未提及的症状不能写成“已排除”“无”或“未见”。
         - 不要为了完美信息而把所有情况都判为证据不足。
         - 只输出 JSON。
         """
@@ -140,6 +142,7 @@ def build_inquiry_prompts(
         - 只围绕 blocking_gaps 生成最必要的追问。
         - 单轮最多问 1-2 个问题。
         - 问法必须面向普通患者，不能要求用户进行专业器械检查或医生操作。
+        - 不能要求用户“指给我看”“用手指出来”“上传照片”或做当前界面不支持的交互动作。
         - 追问要针对当前路径中真正缺失的通用关键信息，不要总围绕某类刺激、某种饮食或某个样例打转。
         - 可以顺手简短说明为什么需要这些信息，但不要抢先下诊断结论。
         - 语言朴素、专业、自然。
@@ -191,6 +194,7 @@ def build_clinical_synthesis_prompts(
         - 只在 blocking_gaps 已经为空时给出初步建议。
         - 可以有不确定性，但必须给出有帮助的下一步。
         - 不得把未确认事实说成确定诊断。
+        - 用户未提及的阴性症状，不能写成“已排除”“无”“暂未见”。
         - 若 optional_gaps 仍存在，可以透明说明但不能因此拒绝给出任何建议。
         - 必须提醒这不能替代医生面诊和检查。
         - 只输出 JSON。
@@ -244,7 +248,7 @@ def build_safety_guard_prompts(conversation: str, draft_answer: str, slots: dict
         请输出 JSON：
         {{
           "risk_level": "low|medium|high|emergency",
-          "red_flags": ["列出高风险信号"],
+          "red_flags": ["列出需要警惕的危险信号"],
           "override_answer": "若需覆盖则写新的最终回复，否则输出空字符串",
           "safety_reason": "一句话说明为什么需要或不需要覆盖"
         }}

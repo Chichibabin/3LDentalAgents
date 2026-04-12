@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config.local.yaml"
 EXAMPLE_CONFIG_PATH = PROJECT_ROOT / "config.example.yaml"
+DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "oral-agent.sqlite3"
 
 
 class ConfigLoadError(RuntimeError):
@@ -62,6 +63,7 @@ class AppSettings(BaseModel):
     host: str = "127.0.0.1"
     port: int = 7860
     debug: bool = True
+    db_path: str = str(DEFAULT_DB_PATH)
 
     @field_validator("host")
     @classmethod
@@ -77,6 +79,14 @@ class AppSettings(BaseModel):
         if not (1 <= value <= 65535):
             raise ValueError("app.port must be between 1 and 65535.")
         return value
+
+    @field_validator("db_path")
+    @classmethod
+    def validate_db_path(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("app.db_path must not be empty.")
+        return str(Path(value).expanduser())
 
 
 class Settings(BaseModel):

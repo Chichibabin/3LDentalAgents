@@ -1,29 +1,78 @@
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://127.0.0.1:7860'
 
-export async function createConversation() {
-  const response = await fetch(`${API_BASE}/api/conversations`, { method: 'POST' })
-  if (!response.ok) throw new Error('创建会话失败')
+function buildHeaders(token, extra = {}) {
+  return {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...extra,
+  }
+}
+
+async function readJson(response, fallbackMessage) {
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}))
+    throw new Error(payload.detail || fallbackMessage)
+  }
   return response.json()
 }
 
-export async function sendMessage(conversationId, message) {
-  const response = await fetch(`${API_BASE}/api/conversations/${conversationId}/messages`, {
+export async function register(username, password) {
+  const response = await fetch(`${API_BASE}/api/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message })
+    body: JSON.stringify({ username, password }),
   })
-  if (!response.ok) throw new Error('发送消息失败')
-  return response.json()
+  return readJson(response, '注册失败')
 }
 
-export async function fetchState(conversationId) {
-  const response = await fetch(`${API_BASE}/api/conversations/${conversationId}/state`)
-  if (!response.ok) throw new Error('获取会话状态失败')
-  return response.json()
+export async function login(username, password) {
+  const response = await fetch(`${API_BASE}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  })
+  return readJson(response, '登录失败')
 }
 
-export function openEventStream(conversationId, onEvent) {
-  const eventSource = new EventSource(`${API_BASE}/api/conversations/${conversationId}/events`)
+export async function fetchMe(token) {
+  const response = await fetch(`${API_BASE}/api/auth/me`, {
+    headers: buildHeaders(token),
+  })
+  return readJson(response, '获取用户信息失败')
+}
+
+export async function listConversations(token) {
+  const response = await fetch(`${API_BASE}/api/conversations`, {
+    headers: buildHeaders(token),
+  })
+  return readJson(response, '获取会话列表失败')
+}
+
+export async function createConversation(token) {
+  const response = await fetch(`${API_BASE}/api/conversations`, {
+    method: 'POST',
+    headers: buildHeaders(token),
+  })
+  return readJson(response, '创建会话失败')
+}
+
+export async function sendMessage(token, conversationId, message) {
+  const response = await fetch(`${API_BASE}/api/conversations/${conversationId}/messages`, {
+    method: 'POST',
+    headers: buildHeaders(token, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ message }),
+  })
+  return readJson(response, '发送消息失败')
+}
+
+export async function fetchState(token, conversationId) {
+  const response = await fetch(`${API_BASE}/api/conversations/${conversationId}/state`, {
+    headers: buildHeaders(token),
+  })
+  return readJson(response, '获取会话状态失败')
+}
+
+export function openEventStream(token, conversationId, onEvent) {
+  const eventSource = new EventSource(`${API_BASE}/api/conversations/${conversationId}/events?token=${encodeURIComponent(token)}`)
   eventSource.onmessage = (event) => onEvent(JSON.parse(event.data))
   return eventSource
 }

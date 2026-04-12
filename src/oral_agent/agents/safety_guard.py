@@ -14,9 +14,17 @@ class SafetyGuardAgent(BaseAgent):
         self.client = client
 
     def run(self, state: ConversationState, callback: EventCallback | None = None) -> ConversationState:
-        self.emit("start", "正在做最后一步风险校验，确认是否存在急症信号。", None, callback, title="安全校验", next_action="必要时升级最终建议")
+        self.emit("start", "正在做最后一步风险校验，确认是否存在需要警惕的危险信号。", None, callback, title="安全校验", next_action="必要时升级最终建议")
         conversation = conversation_text(state)
-        result = self._llm_result(conversation, state.get("final_answer", ""), state.get("slots", {}), state.get("intent", "unclear_or_non_oral")) if self.client else self._heuristic_result(state)
+        result = (
+            self.use_fallback_on_error(
+                callback,
+                lambda: self._llm_result(conversation, state.get("final_answer", ""), state.get("slots", {}), state.get("intent", "unclear_or_non_oral")),
+                lambda: self._heuristic_result(state),
+            )
+            if self.client
+            else self._heuristic_result(state)
+        )
         override = result.get("override_answer", "")
         payload = {
             "risk_level": result.get("risk_level", "low"),
@@ -56,6 +64,6 @@ class SafetyGuardAgent(BaseAgent):
         override_answer = ""
         safety_reason = "暂未识别到必须覆盖前面建议的急症信号。"
         if red_flags:
-            override_answer = "你描述中出现了较高风险信号，建议尽快到正规口腔急诊或医院口腔科面诊。在未面诊前，这个系统不能替代专业诊疗。"
-            safety_reason = "出现了高风险急症信号，需要把最终建议升级为尽快面诊。"
+            override_answer = "你描述中出现了需要警惕的危险信号，建议尽快到正规口腔急诊或医院口腔科面诊。在未面诊前，这个系统不能替代专业诊疗。"
+            safety_reason = "出现了高风险急症征象，需要把最终建议升级为尽快面诊。"
         return {"risk_level": risk_level, "red_flags": red_flags, "override_answer": override_answer, "safety_reason": safety_reason}

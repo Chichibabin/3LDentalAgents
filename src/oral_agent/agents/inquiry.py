@@ -18,8 +18,18 @@ class InquiryAgent(BaseAgent):
         conversation = conversation_text(state)
         blocking_gaps = state.get("missing_evidence", [])
         optional_gaps = state.get("optional_gaps", []) if isinstance(state.get("optional_gaps"), list) else []
-        result = self._llm_result(conversation, state.get("intent", "unclear_or_non_oral"), blocking_gaps, optional_gaps, state.get("slots", {})) if self.client else self._heuristic_result(blocking_gaps)
-        answer = result.get("follow_up_question", "请补充更具体的口腔症状、持续时间和牙位信息。")
+        result = (
+            self.use_fallback_on_error(
+                callback,
+                lambda: self._llm_result(conversation, state.get("intent", "unclear_or_non_oral"), blocking_gaps, optional_gaps, state.get("slots", {})),
+                lambda: self._heuristic_result(blocking_gaps),
+            )
+            if self.client
+            else self._heuristic_result(blocking_gaps)
+        )
+        answer = self._normalize_follow_up_question(
+            result.get("follow_up_question", "请补充更具体的口腔症状、持续时间和牙位信息。")
+        )
         payload = {
             "follow_up_question": answer,
             "rationale": result.get("rationale", []),
@@ -58,3 +68,16 @@ class InquiryAgent(BaseAgent):
             "rationale": ["只补最阻断判断的关键信息，避免无效追问。"],
             "asked_dimensions": asked_dimensions,
         }
+
+    def _normalize_follow_up_question(self, question: str) -> str:
+        normalized = question.strip()
+        replacements = {
+            "用手指一下": "尽量描述一下",
+            "用手指指一下": "尽量描述一下",
+            "指给我看": "描述给我听",
+            "拍张照片": "描述一下外观变化",
+            "上传照片": "描述一下外观变化",
+        }
+        for source, target in replacements.items():
+            normalized = normalized.replace(source, target)
+        return normalized
