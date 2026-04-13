@@ -1,3 +1,5 @@
+import { useMemo, useState } from 'react'
+
 const intentLabels = {
   symptom_assessment: '症状分诊',
   treatment_decision: '治疗方案咨询',
@@ -56,26 +58,7 @@ function SummaryListCard({ title, items }) {
   )
 }
 
-function ImagePreviewCard({ images }) {
-  if (!images || images.length === 0) return null
-  return (
-    <section className="summary-card">
-      <header className="summary-card-head">
-        <h3>相关图片</h3>
-      </header>
-      <div className="summary-image-grid">
-        {images.map((image, index) => (
-          <figure key={`${image.image_id || image.url || 'image'}-${index}`} className="summary-image-card">
-            <img src={image.url || image.image_url} alt={image.file_name || `图片 ${index + 1}`} className="summary-image-preview" />
-            <figcaption>{image.file_name || `图片 ${index + 1}`}</figcaption>
-          </figure>
-        ))}
-      </div>
-    </section>
-  )
-}
-
-function VisualObservationCard({ item, index }) {
+function VisualObservationCard({ item, image, index, onPreview }) {
   if (!item) return null
   const visibleSigns = item.visible_signs?.length ? item.visible_signs : item.findings || []
   const limitations = item.limitations || []
@@ -87,6 +70,23 @@ function VisualObservationCard({ item, index }) {
 
   return (
     <section className="summary-card visual-card">
+      {image ? (
+        <figure className="visual-card-preview">
+          <button
+            type="button"
+            className="visual-card-image-button"
+            onClick={() => onPreview(image)}
+            aria-label={`放大查看${image.file_name || `图片 ${index + 1}`}`}
+          >
+            <img
+              src={image.url || image.image_url}
+              alt={image.file_name || `图片 ${index + 1}`}
+              className="summary-image-preview visual-card-image"
+            />
+          </button>
+          <figcaption>{image.file_name || `图片 ${index + 1}`}</figcaption>
+        </figure>
+      ) : null}
       <header className="summary-card-head visual-card-head">
         <div>
           <h3>{`图片观察 ${index + 1}`}</h3>
@@ -125,44 +125,76 @@ function VisualObservationCard({ item, index }) {
 }
 
 export function SummaryDrawer({ summary, open }) {
-  if (!open) return null
-
+  const [previewImage, setPreviewImage] = useState(null)
+  const visualObservations = summary.visual_observations || []
+  const imageReferences = useMemo(() => (
+    summary.image_references?.length
+      ? summary.image_references
+      : visualObservations
+          .filter((item) => item.image_url)
+          .map((item, index) => ({
+            image_id: item.image_id || `visual-${index}`,
+            url: item.image_url,
+            file_name: item.image_id ? `图片 ${item.image_id}` : `图片 ${index + 1}`,
+          }))
+  ), [summary.image_references, visualObservations])
+  const imageMap = useMemo(
+    () => Object.fromEntries(imageReferences.map((image) => [image.image_id, image])),
+    [imageReferences],
+  )
   const supplemental = [
     summary.intent_reason,
     summary.clinical_summary,
   ].filter(Boolean)
-  const visualObservations = summary.visual_observations || []
-  const imageReferences = summary.image_references?.length
-    ? summary.image_references
-    : visualObservations
-        .filter((item) => item.image_url)
-        .map((item, index) => ({
-          image_id: item.image_id || `visual-${index}`,
-          url: item.image_url,
-          file_name: item.image_id ? `图片 ${item.image_id}` : `图片 ${index + 1}`,
-        }))
+
+  if (!open) return null
 
   return (
-    <aside className="summary-drawer open">
-      <div className="summary-content summary-panel">
-        <div className="summary-top">
-          <p className="eyebrow">病情摘要</p>
-          <h2 className="summary-title">当前整理结果</h2>
-          <div className="summary-chip-grid">
-            <SummaryChip label="问诊类型" value={displayIntent(summary.intent)} tone="blue" />
-            <SummaryChip label="当前状态" value={displayDecision(summary.decision)} tone="slate" />
-            <SummaryChip label="风险等级" value={displayRisk(summary.risk_level)} tone="amber" />
+    <>
+      <aside className="summary-drawer open">
+        <div className="summary-content summary-panel">
+          <div className="summary-top">
+            <p className="eyebrow">病情摘要</p>
+            <h2 className="summary-title">当前整理结果</h2>
+            <div className="summary-chip-grid">
+              <SummaryChip label="问诊类型" value={displayIntent(summary.intent)} tone="blue" />
+              <SummaryChip label="当前状态" value={displayDecision(summary.decision)} tone="slate" />
+              <SummaryChip label="风险等级" value={displayRisk(summary.risk_level)} tone="amber" />
+            </div>
+          </div>
+          <div className="summary-scroll">
+            <SummaryListCard title="还需补充的信息" items={summary.missing_evidence || []} />
+            {visualObservations.map((item, index) => (
+              <VisualObservationCard
+                key={`${item.image_id || 'visual'}-${index}`}
+                item={item}
+                image={imageMap[item.image_id] || null}
+                index={index}
+                onPreview={setPreviewImage}
+              />
+            ))}
+            <SummaryListCard title="护理建议" items={summary.care_plan || []} />
+            <SummaryListCard title="需要警惕的情况" items={summary.warning_signs || []} />
+            <SummaryListCard title="补充说明" items={supplemental} />
           </div>
         </div>
-        <div className="summary-scroll">
-          <SummaryListCard title="还需补充的信息" items={summary.missing_evidence || []} />
-          <ImagePreviewCard images={imageReferences} />
-          {visualObservations.map((item, index) => <VisualObservationCard key={`${item.image_id || 'visual'}-${index}`} item={item} index={index} />)}
-          <SummaryListCard title="护理建议" items={summary.care_plan || []} />
-          <SummaryListCard title="需要警惕的情况" items={summary.warning_signs || []} />
-          <SummaryListCard title="补充说明" items={supplemental} />
+      </aside>
+      {previewImage ? (
+        <div className="image-lightbox" role="dialog" aria-modal="true" onClick={() => setPreviewImage(null)}>
+          <div className="image-lightbox-backdrop" />
+          <div className="image-lightbox-dialog" onClick={(event) => event.stopPropagation()}>
+            <button type="button" className="image-lightbox-close" onClick={() => setPreviewImage(null)}>
+              关闭
+            </button>
+            <img
+              src={previewImage.url || previewImage.image_url}
+              alt={previewImage.file_name || '图片预览'}
+              className="image-lightbox-image"
+            />
+            <p className="muted image-lightbox-caption">{previewImage.file_name || '图片预览'}</p>
+          </div>
         </div>
-      </div>
-    </aside>
+      ) : null}
+    </>
   )
 }

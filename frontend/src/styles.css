@@ -376,16 +376,6 @@ textarea { min-height: 116px; resize: none; }
   margin: 0;
   font-size: 16px;
 }
-.summary-image-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-  gap: 12px;
-}
-.summary-image-card {
-  margin: 0;
-  display: grid;
-  gap: 8px;
-}
 .summary-image-preview {
   width: 100%;
   height: 128px;
@@ -394,14 +384,35 @@ textarea { min-height: 116px; resize: none; }
   border: 1px solid var(--line);
   background: #eef3fb;
 }
-.summary-image-card figcaption {
+.visual-card {
+  gap: 14px;
+}
+.visual-card-preview {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.visual-card-preview figcaption {
   font-size: 12px;
   color: var(--muted);
   line-height: 1.4;
   word-break: break-word;
 }
-.visual-card {
-  gap: 14px;
+.visual-card-image-button {
+  padding: 0;
+  border: none;
+  background: transparent;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.visual-card-image {
+  cursor: zoom-in;
+  height: 176px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.visual-card-image:hover {
+  transform: scale(1.01);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12);
 }
 .visual-card-head {
   display: flex;
@@ -466,6 +477,47 @@ textarea { min-height: 116px; resize: none; }
   position: absolute;
   left: 0;
   top: 0.72em;
+}
+.image-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+}
+.image-lightbox-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(4px);
+}
+.image-lightbox-dialog {
+  position: relative;
+  z-index: 1;
+  width: min(92vw, 980px);
+  max-height: 90vh;
+  border-radius: 24px;
+  padding: 20px;
+  background: rgba(255, 255, 255, 0.98);
+  border: 1px solid rgba(228, 232, 240, 0.9);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.24);
+  display: grid;
+  gap: 14px;
+}
+.image-lightbox-close {
+  justify-self: end;
+  background: #eef3fb;
+  color: var(--ink);
+}
+.image-lightbox-image {
+  width: 100%;
+  max-height: calc(90vh - 120px);
+  object-fit: contain;
+  border-radius: 18px;
+  background: #f3f6fb;
+}
+.image-lightbox-caption {
+  text-align: center;
 }
 .empty-state {
   padding: 28px;

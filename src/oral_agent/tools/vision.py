@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import mimetypes
+import re
 from pathlib import Path
 from typing import Any
 
@@ -35,7 +36,8 @@ class DentalImageTool:
         if not image_path.exists():
             raise VisionToolError(f"image_not_found:{image_path}")
         data_url = self._as_data_url(image_path, image.get("mime_type") or "image/jpeg")
-        content = self._complete(data_url)
+        raw_content = self._complete(data_url)
+        content = self._strip_think_blocks(raw_content)
         try:
             parsed = extract_json_object(content)
             return {
@@ -112,3 +114,8 @@ class DentalImageTool:
         guessed_mime = mime_type or mimetypes.guess_type(str(image_path))[0] or "image/jpeg"
         encoded = base64.b64encode(image_path.read_bytes()).decode("utf-8")
         return f"data:{guessed_mime};base64,{encoded}"
+
+    @staticmethod
+    def _strip_think_blocks(content: str) -> str:
+        """Remove reasoning blocks that some tool models still emit."""
+        return re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
