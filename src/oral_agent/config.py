@@ -8,7 +8,6 @@ from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config.local.yaml"
-EXAMPLE_CONFIG_PATH = PROJECT_ROOT / "config.example.yaml"
 DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "oral-agent.sqlite3"
 
 
@@ -209,8 +208,8 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
 
     if not path.exists():
         raise ConfigLoadError(
-            "Missing local config file: "
-            f"{path}. Copy {EXAMPLE_CONFIG_PATH} to {path.name} and fill in your API key."
+            f"Missing local config file: {path}. "
+            "Create this file and fill in the required settings before starting the app."
         )
 
     payload = _read_yaml(path)
@@ -218,6 +217,4 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
     try:
         return Settings.model_validate(payload)
     except ValidationError as exc:
-        raise ConfigLoadError(
-            f"Invalid config file {path}. Please check the required fields in {EXAMPLE_CONFIG_PATH}.\n{exc}"
-        ) from exc
+        raise ConfigLoadError(f"Invalid config file {path}. Please check the required fields.\n{exc}") from exc

@@ -23,12 +23,26 @@
 
 ## 配置
 
-1. 查看 `config.example.yaml` 了解格式。
-2. 在项目根目录维护 `config.local.yaml`。
-3. `app.db_path` 用于指定 SQLite 数据库文件位置。
-4. `app.upload_dir` 用于指定图片上传目录。
-5. `visual_tool` 用于配置本地部署的多模态视觉工具服务。
-6. `neo4j` 与 `knowledge_tool` 用于配置 Graph-RAG 专科知识工具。
+1. 在项目根目录维护 `config.local.yaml`。
+2. `app.db_path` 用于指定 SQLite 数据库文件位置。
+3. `app.upload_dir` 用于指定图片上传目录。
+4. `visual_tool` 用于配置本地部署的多模态视觉工具服务。
+5. `neo4j` 与 `knowledge_tool` 用于配置 Graph-RAG 专科知识工具。
+
+最小配置示例：
+
+```yaml
+llm:
+  provider: "dashscope"
+  api_key: "your-api-key"
+  base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+  model: "qwen-plus"
+
+app:
+  host: "127.0.0.1"
+  port: 7860
+  debug: true
+```
 
 ## 图片与视觉工具
 
