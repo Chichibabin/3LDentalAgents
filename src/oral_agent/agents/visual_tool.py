@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from oral_agent.agents.base import BaseAgent, EventCallback
 from oral_agent.state import ConversationState
-from oral_agent.tools import DentalImageTool, VisionToolError, execute_tool_call
+from oral_agent.tools.base import execute_tool_call
 
 
 class VisualToolAgent(BaseAgent):
     name = "Visual Tool"
 
-    def __init__(self, tool: DentalImageTool | None = None):
+    def __init__(self, tool: object | None = None):
         self.tool = tool
 
     def run(self, state: ConversationState, callback: EventCallback | None = None) -> ConversationState:

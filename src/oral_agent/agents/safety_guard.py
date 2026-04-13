@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from oral_agent.agents.base import BaseAgent, EventCallback
 from oral_agent.agents.prompts import build_safety_guard_prompts
-from oral_agent.agents.utils import conversation_text, unique_list
+from oral_agent.agents.utils import conversation_text, sanitize_text_list, sanitize_user_facing_text, unique_list
 from oral_agent.llm import JSONModelClient
 from oral_agent.state import ConversationState
 
@@ -26,18 +26,20 @@ class SafetyGuardAgent(BaseAgent):
             else self._heuristic_result(state)
         )
         override = result.get("override_answer", "")
+        override = sanitize_user_facing_text(override)
+        red_flags = sanitize_text_list(result.get("red_flags", []), limit=5)
         payload = {
             "risk_level": result.get("risk_level", "low"),
-            "red_flags": result.get("red_flags", []),
+            "red_flags": red_flags,
             "override_answer": override,
-            "safety_reason": result.get("safety_reason", ""),
+            "safety_reason": sanitize_user_facing_text(result.get("safety_reason", "")),
             "turn_outcome": "followup" if state.get("stop_reason") == "awaiting_more_information" else "final_guidance",
         }
         final_message = "已完成最终安全校验。" if not override else "检测到较高风险，已提升最终建议优先级。"
         return {
             "risk_level": result.get("risk_level", "low"),
-            "warning_signs": unique_list(state.get("warning_signs", []) + result.get("red_flags", [])),
-            "final_answer": override or state.get("final_answer", ""),
+            "warning_signs": unique_list(state.get("warning_signs", []) + red_flags),
+            "final_answer": override or sanitize_user_facing_text(state.get("final_answer", "")),
             "stop_reason": "completed" if override else state.get("stop_reason", "completed"),
             "trace": self.append_event(
                 state,

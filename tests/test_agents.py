@@ -6,6 +6,7 @@ from oral_agent.agents.evidence_planner import EvidencePlannerAgent
 from oral_agent.agents.inquiry import InquiryAgent
 from oral_agent.agents.knowledge_tool import KnowledgeToolAgent
 from oral_agent.agents.router import RouterAgent
+from oral_agent.agents.utils import sanitize_user_facing_text
 from oral_agent.agents.visual_tool import VisualToolAgent
 
 
@@ -124,3 +125,11 @@ class AgentUtilitiesTestCase(unittest.TestCase):
         self.assertEqual(result["knowledge_summary"], "知识图谱提示该问题与根管治疗适应症和牙髓炎表现相关。")
         self.assertIn("knowledge_summary", result["slots"])
         self.assertEqual(result["knowledge_evidence"]["entities"][0]["name"], "牙髓炎")
+
+    def test_user_facing_text_sanitizes_markdown_formatting(self) -> None:
+        text = "1. **关于手术大小**：属于常规治疗。\n- **注意事项**：术后要复诊。\n*温馨提示：不能替代面诊。*"
+        sanitized = sanitize_user_facing_text(text)
+        self.assertNotIn("**", sanitized)
+        self.assertNotIn("*温馨提示", sanitized)
+        self.assertIn("关于手术大小", sanitized)
+        self.assertIn("• 注意事项", sanitized)

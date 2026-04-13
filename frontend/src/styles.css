@@ -372,9 +372,17 @@ textarea { min-height: 116px; resize: none; }
   display: grid;
   gap: 12px;
 }
+.summary-card.compact {
+  gap: 10px;
+}
 .summary-card-head h3 {
   margin: 0;
   font-size: 16px;
+}
+.summary-card-text {
+  margin: 0;
+  line-height: 1.7;
+  color: var(--ink);
 }
 .summary-image-preview {
   width: 100%;
@@ -390,10 +398,16 @@ textarea { min-height: 116px; resize: none; }
 .knowledge-card {
   gap: 14px;
 }
+.observation-card {
+  gap: 12px;
+}
 .visual-card-preview {
   margin: 0;
   display: grid;
   gap: 8px;
+}
+.visual-card-preview.compact {
+  gap: 6px;
 }
 .visual-card-preview figcaption {
   font-size: 12px;
@@ -422,15 +436,6 @@ textarea { min-height: 116px; resize: none; }
   justify-content: space-between;
   align-items: flex-start;
   gap: 16px;
-}
-.visual-confidence {
-  flex: 0 0 auto;
-  font-size: 12px;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border-radius: 999px;
-  padding: 8px 12px;
-  font-weight: 700;
 }
 .visual-card-grid {
   display: grid;
@@ -468,6 +473,20 @@ textarea { min-height: 116px; resize: none; }
   color: #1d4ed8;
   font-size: 12px;
   font-weight: 700;
+}
+.observation-meta {
+  display: grid;
+  gap: 6px;
+}
+.observation-meta span {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.observation-meta p {
+  margin: 0;
+  line-height: 1.65;
 }
 .summary-list {
   display: grid;

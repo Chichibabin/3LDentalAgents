@@ -6,7 +6,6 @@ from oral_agent.config import Settings
 from oral_agent.llm import DashScopeClient
 from oral_agent.orchestration.graph import build_graph
 from oral_agent.state import ConversationState, ImageResource
-from oral_agent.tools import DentalImageTool, OralKnowledgeTool
 
 
 def run_turn(
@@ -21,10 +20,16 @@ def run_turn(
 ) -> ConversationState:
     """Run one turn of the multi-agent workflow with an optional streaming event callback."""
     client = DashScopeClient(settings) if settings is not None else None
-    visual_tool = DentalImageTool(settings) if settings is not None and settings.visual_tool.enabled else None
+    visual_tool = None
+    if settings is not None and settings.visual_tool.enabled:
+        from oral_agent.tools.vision import DentalImageTool
+
+        visual_tool = DentalImageTool(settings)
     knowledge_tool = None
     if settings is not None and settings.knowledge_tool.enabled:
         try:
+            from oral_agent.tools.knowledge import OralKnowledgeTool
+
             knowledge_tool = OralKnowledgeTool(settings)
         except Exception:
             knowledge_tool = None

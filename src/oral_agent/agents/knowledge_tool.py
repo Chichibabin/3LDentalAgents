@@ -3,13 +3,13 @@ from __future__ import annotations
 from oral_agent.agents.base import BaseAgent, EventCallback
 from oral_agent.agents.utils import conversation_text
 from oral_agent.state import ConversationState
-from oral_agent.tools import OralKnowledgeTool, execute_tool_call
+from oral_agent.tools.base import execute_tool_call
 
 
 class KnowledgeToolAgent(BaseAgent):
     name = "Knowledge Tool"
 
-    def __init__(self, tool: OralKnowledgeTool | None = None):
+    def __init__(self, tool: object | None = None):
         self.tool = tool
 
     def run(self, state: ConversationState, callback: EventCallback | None = None) -> ConversationState:

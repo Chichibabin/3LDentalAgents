@@ -54,6 +54,26 @@ def unique_list(items: list[str]) -> list[str]:
     return seen
 
 
+def sanitize_user_facing_text(text: str) -> str:
+    text = (text or "").strip()
+    if not text:
+        return ""
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+    text = re.sub(r"```(?:json)?|```", "", text)
+    text = text.replace("**", "").replace("__", "")
+    text = re.sub(r"(?m)^\s*[-*]\s+", "• ", text)
+    text = re.sub(r"(?m)^\s*>\s*", "", text)
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    text = re.sub(r"(?<!\*)\*(?!\*)", "", text)
+    return text.strip()
+
+
+def sanitize_text_list(items: list[str], limit: int | None = None) -> list[str]:
+    sanitized = [sanitize_user_facing_text(item) for item in items if sanitize_user_facing_text(item)]
+    return sanitized[:limit] if limit is not None else sanitized
+
+
 def find_first(text: str, patterns: list[str]) -> str:
     for pattern in patterns:
         match = re.search(pattern, text)

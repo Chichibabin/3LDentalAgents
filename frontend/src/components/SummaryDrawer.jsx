@@ -42,15 +42,28 @@ function SummaryChip({ label, value, tone = 'neutral' }) {
   )
 }
 
-function SummaryListCard({ title, items }) {
-  if (!items || items.length === 0) return null
+function SummaryTextCard({ title, content, tone = 'default' }) {
+  if (!content) return null
   return (
-    <section className="summary-card">
+    <section className={`summary-card compact ${tone}`}>
       <header className="summary-card-head">
         <h3>{title}</h3>
       </header>
-      <div className="summary-list">
-        {items.map((item, index) => (
+      <p className="summary-card-text">{content}</p>
+    </section>
+  )
+}
+
+function SummaryListCard({ title, items, tone = 'default' }) {
+  const visibleItems = (items || []).filter(Boolean).slice(0, 3)
+  if (!visibleItems.length) return null
+  return (
+    <section className={`summary-card compact ${tone}`}>
+      <header className="summary-card-head">
+        <h3>{title}</h3>
+      </header>
+      <div className={`summary-list ${tone === 'warning' ? 'warning' : ''}`}>
+        {visibleItems.map((item, index) => (
           <p key={`${title}-${index}`}>{item}</p>
         ))}
       </div>
@@ -58,20 +71,25 @@ function SummaryListCard({ title, items }) {
   )
 }
 
+function ObservationMeta({ label, value }) {
+  if (!value) return null
+  return (
+    <div className="observation-meta">
+      <span>{label}</span>
+      <p>{value}</p>
+    </div>
+  )
+}
+
 function VisualObservationCard({ item, image, index, onPreview }) {
   if (!item) return null
-  const visibleSigns = item.visible_signs?.length ? item.visible_signs : item.findings || []
-  const limitations = item.limitations || []
-  const confidenceLabel = {
-    low: '低',
-    medium: '中',
-    high: '高',
-  }[item.confidence] || '未标注'
+  const visibleSigns = (item.visible_signs?.length ? item.visible_signs : item.findings || []).slice(0, 2)
+  const limitation = (item.limitations || [])[0] || '图片观察只能作为辅助参考，仍需结合医生检查判断。'
 
   return (
-    <section className="summary-card visual-card">
+    <section className="summary-card observation-card">
       {image ? (
-        <figure className="visual-card-preview">
+        <figure className="visual-card-preview compact">
           <button
             type="button"
             className="visual-card-image-button"
@@ -87,105 +105,35 @@ function VisualObservationCard({ item, image, index, onPreview }) {
           <figcaption>{image.file_name || `图片 ${index + 1}`}</figcaption>
         </figure>
       ) : null}
-      <header className="summary-card-head visual-card-head">
-        <div>
-          <h3>{`图片观察 ${index + 1}`}</h3>
-          <p className="muted">{item.image_conclusion || item.visual_summary || '已完成图像观察'}</p>
-        </div>
-        <span className="visual-confidence">{`置信度 ${confidenceLabel}`}</span>
+      <header className="summary-card-head">
+        <h3>{`图片观察 ${index + 1}`}</h3>
       </header>
-      <div className="visual-card-grid">
-        <div className="visual-card-section">
-          <span className="visual-card-label">图像结论</span>
-          <p>{item.image_conclusion || item.visual_summary || '暂无结构化结论'}</p>
-        </div>
-        <div className="visual-card-section">
-          <span className="visual-card-label">可见征象</span>
-          {visibleSigns.length ? (
-            <div className="summary-list compact">
-              {visibleSigns.map((entry, entryIndex) => <p key={`sign-${index}-${entryIndex}`}>{entry}</p>)}
-            </div>
-          ) : (
-            <p className="muted">暂无可直接归纳的可见征象</p>
-          )}
-        </div>
-        <div className="visual-card-section">
-          <span className="visual-card-label">局限性</span>
-          {limitations.length ? (
-            <div className="summary-list compact warning">
-              {limitations.map((entry, entryIndex) => <p key={`limit-${index}-${entryIndex}`}>{entry}</p>)}
-            </div>
-          ) : (
-            <p className="muted">本次图像观察仅作为辅助证据，仍需结合问诊和面诊检查。</p>
-          )}
-        </div>
-      </div>
+      <ObservationMeta label="图像结论" value={item.image_conclusion || item.visual_summary || '已完成图像观察'} />
+      <SummaryListCard title="可见征象" items={visibleSigns} />
+      <ObservationMeta label="说明" value={limitation} />
     </section>
   )
 }
 
+function formatKnowledgeHints(item) {
+  const entityNames = (item.resolved_entities || []).map((entry) => entry.name).filter(Boolean)
+  const relationHints = (item.resolved_relations || []).map((entry) => `${entry.head}—${entry.relation}—${entry.tail}`)
+  return [...entityNames, ...relationHints].slice(0, 3)
+}
+
 function KnowledgeEvidenceCard({ item, index }) {
   if (!item) return null
-  const confidenceLabel = {
-    low: '低',
-    medium: '中',
-    high: '高',
-  }[item.confidence] || '未标注'
-  const entities = item.resolved_entities || []
-  const relations = item.resolved_relations || []
-  const limitations = item.limitations || []
+  const hints = formatKnowledgeHints(item)
+  const limitation = (item.limitations || [])[0] || '图谱检索结果仅作为辅助依据，仍需结合实际检查判断。'
 
   return (
-    <section className="summary-card knowledge-card">
-      <header className="summary-card-head visual-card-head">
-        <div>
-          <h3>{`知识依据 ${index + 1}`}</h3>
-          <p className="muted">{item.knowledge_summary || '已返回专科知识依据。'}</p>
-        </div>
-        <span className="visual-confidence">{`置信度 ${confidenceLabel}`}</span>
+    <section className="summary-card observation-card knowledge-card">
+      <header className="summary-card-head">
+        <h3>{`知识依据 ${index + 1}`}</h3>
       </header>
-      <div className="visual-card-grid">
-        <div className="visual-card-section">
-          <span className="visual-card-label">知识摘要</span>
-          <p>{item.knowledge_summary || '暂无结构化知识摘要'}</p>
-        </div>
-        <div className="visual-card-section">
-          <span className="visual-card-label">命中实体</span>
-          {entities.length ? (
-            <div className="knowledge-chip-list">
-              {entities.map((entry, entryIndex) => (
-                <span key={`entity-${index}-${entryIndex}`} className="knowledge-chip">
-                  {entry.name}{entry.label ? ` · ${entry.label}` : ''}
-                </span>
-              ))}
-            </div>
-          ) : (
-            <p className="muted">本轮未命中明确实体</p>
-          )}
-        </div>
-        <div className="visual-card-section">
-          <span className="visual-card-label">命中关系 / 路径</span>
-          {relations.length ? (
-            <div className="summary-list compact">
-              {relations.map((entry, entryIndex) => (
-                <p key={`relation-${index}-${entryIndex}`}>{`${entry.head} - ${entry.relation} - ${entry.tail}`}</p>
-              ))}
-            </div>
-          ) : (
-            <p className="muted">本轮未命中明确关系路径</p>
-          )}
-        </div>
-        <div className="visual-card-section">
-          <span className="visual-card-label">局限性</span>
-          {limitations.length ? (
-            <div className="summary-list compact warning">
-              {limitations.map((entry, entryIndex) => <p key={`knowledge-limit-${index}-${entryIndex}`}>{entry}</p>)}
-            </div>
-          ) : (
-            <p className="muted">知识检索结果仍需结合问诊和面诊综合判断。</p>
-          )}
-        </div>
-      </div>
+      <ObservationMeta label="检索摘要" value={item.knowledge_summary || '已返回专科知识依据。'} />
+      <SummaryListCard title="参考信息" items={hints} />
+      <ObservationMeta label="说明" value={limitation} />
     </section>
   )
 }
@@ -209,10 +157,6 @@ export function SummaryDrawer({ summary, open }) {
     () => Object.fromEntries(imageReferences.map((image) => [image.image_id, image])),
     [imageReferences],
   )
-  const supplemental = [
-    summary.intent_reason,
-    summary.clinical_summary,
-  ].filter(Boolean)
 
   if (!open) return null
 
@@ -230,7 +174,8 @@ export function SummaryDrawer({ summary, open }) {
             </div>
           </div>
           <div className="summary-scroll">
-            <SummaryListCard title="还需补充的信息" items={summary.missing_evidence || []} />
+            <SummaryTextCard title="当前判断" content={summary.clinical_summary} />
+            <SummaryListCard title="还需要补充" items={summary.missing_evidence} />
             {visualObservations.map((item, index) => (
               <VisualObservationCard
                 key={`${item.image_id || 'visual'}-${index}`}
@@ -247,9 +192,8 @@ export function SummaryDrawer({ summary, open }) {
                 index={index}
               />
             ))}
-            <SummaryListCard title="护理建议" items={summary.care_plan || []} />
-            <SummaryListCard title="需要警惕的情况" items={summary.warning_signs || []} />
-            <SummaryListCard title="补充说明" items={supplemental} />
+            <SummaryListCard title="当前建议" items={summary.care_plan} />
+            <SummaryListCard title="需要尽快就医的情况" items={summary.warning_signs} tone="warning" />
           </div>
         </div>
       </aside>

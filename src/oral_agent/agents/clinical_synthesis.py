@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from oral_agent.agents.base import BaseAgent, EventCallback
 from oral_agent.agents.prompts import build_clinical_synthesis_prompts
-from oral_agent.agents.utils import conversation_text
+from oral_agent.agents.utils import conversation_text, sanitize_text_list, sanitize_user_facing_text
 from oral_agent.llm import JSONModelClient
 from oral_agent.state import ConversationState
 
@@ -27,19 +27,25 @@ class ClinicalSynthesisAgent(BaseAgent):
             if self.client
             else self._heuristic_result(state)
         )
+        clinical_summary = sanitize_user_facing_text(result.get("clinical_summary", ""))
+        uncertainty_note = sanitize_user_facing_text(result.get("uncertainty_note", ""))
+        care_plan = sanitize_text_list(result.get("care_plan", []), limit=4)
+        warning_signs = sanitize_text_list(result.get("warning_signs", []), limit=5)
+        rationale = sanitize_text_list(result.get("rationale", []), limit=4)
+        final_answer = sanitize_user_facing_text(result.get("final_answer", "请结合线下面诊进一步确认。"))
         payload = {
-            "clinical_summary": result.get("clinical_summary", ""),
-            "care_plan": result.get("care_plan", []),
-            "warning_signs": result.get("warning_signs", []),
+            "clinical_summary": clinical_summary,
+            "care_plan": care_plan,
+            "warning_signs": warning_signs,
             "branch_taken": "synthesis",
-            "uncertainty_note": result.get("uncertainty_note", ""),
+            "uncertainty_note": uncertainty_note,
         }
         return {
-            "clinical_summary": result.get("clinical_summary", "已完成初步综合研判。"),
-            "rationale": result.get("rationale", []),
-            "care_plan": result.get("care_plan", []),
-            "warning_signs": result.get("warning_signs", []),
-            "final_answer": result.get("final_answer", "请结合线下面诊进一步确认。"),
+            "clinical_summary": clinical_summary or "已完成初步综合研判。",
+            "rationale": rationale,
+            "care_plan": care_plan,
+            "warning_signs": warning_signs,
+            "final_answer": final_answer,
             "trace": self.append_event(
                 state,
                 "complete",
