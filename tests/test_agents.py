@@ -44,6 +44,9 @@ class AgentUtilitiesTestCase(unittest.TestCase):
                     "tool_version": "1.0",
                     "status": "ok",
                     "image_id": image["image_id"],
+                    "image_conclusion": "图像更像右下后牙局部缺损影，需结合口内检查确认。",
+                    "visible_signs": ["右下后牙邻面可见深色缺损影"],
+                    "limitations": ["仅凭单张口腔照片无法替代口内探诊和影像检查"],
                     "visual_summary": "图中可见右下后牙邻面深色缺损影。",
                     "findings": ["右下后牙邻面可见深色缺损影"],
                     "likely_conditions": ["龋坏可能"],
@@ -66,3 +69,4 @@ class AgentUtilitiesTestCase(unittest.TestCase):
         )
         self.assertIn("visual_summary", result["slots"])
         self.assertEqual(result["visual_observations"][0]["image_id"], "img-1")
+        self.assertEqual(result["visual_observations"][0]["image_conclusion"], "图像更像右下后牙局部缺损影，需结合口内检查确认。")

@@ -102,6 +102,57 @@ class ApiTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fetched.status_code, 200)
         self.assertEqual(fetched.headers["content-type"], "image/png")
 
+    async def test_state_serializes_visual_observation_cards(self) -> None:
+        headers = await self.auth_headers()
+        conversation_id = (await self.client.post("/api/conversations", headers=headers)).json()["conversation_id"]
+        image_upload = await self.client.post(
+            f"/api/conversations/{conversation_id}/images",
+            headers=headers,
+            files={"file": ("oral.png", b"fake-image-bytes", "image/png")},
+        )
+        image = image_upload.json()["image"]
+        self.app.state.conversations.storage.update_image_analysis(
+            image["image_id"],
+            {
+                "tool_name": "analyze_dental_image",
+                "tool_version": "1.0",
+                "status": "ok",
+                "image_id": image["image_id"],
+                "image_conclusion": "图像更像局部牙体缺损表现。",
+                "visible_signs": ["牙体局部可见深色缺损影"],
+                "limitations": ["单张照片无法替代口内探诊"],
+                "visual_summary": "图像可见局部牙体缺损影。",
+                "confidence": "medium",
+            },
+        )
+        self.app.state.conversations.storage.complete_turn(
+            conversation_id,
+            "turn-1",
+            "这是测试回复",
+            {
+                "visual_observations": [
+                    {
+                        "tool_name": "analyze_dental_image",
+                        "tool_version": "1.0",
+                        "status": "ok",
+                        "image_id": image["image_id"],
+                        "image_conclusion": "图像更像局部牙体缺损表现。",
+                        "visible_signs": ["牙体局部可见深色缺损影"],
+                        "limitations": ["单张照片无法替代口内探诊"],
+                        "visual_summary": "图像可见局部牙体缺损影。",
+                        "confidence": "medium",
+                    }
+                ]
+            },
+            "2026-01-01T00:00:00+00:00",
+        )
+        state = await self.client.get(f"/api/conversations/{conversation_id}/state", headers=headers)
+        self.assertEqual(state.status_code, 200)
+        observation = state.json()["last_state"]["visual_observations"][0]
+        self.assertEqual(observation["image_conclusion"], "图像更像局部牙体缺损表现。")
+        self.assertEqual(observation["visible_signs"][0], "牙体局部可见深色缺损影")
+        self.assertEqual(observation["limitations"][0], "单张照片无法替代口内探诊")
+
     async def test_delete_uploaded_image(self) -> None:
         headers = await self.auth_headers()
         conversation_id = (await self.client.post("/api/conversations", headers=headers)).json()["conversation_id"]

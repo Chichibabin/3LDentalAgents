@@ -48,6 +48,9 @@ class VisualToolResult(TypedDict, total=False):
     status: str
     image_id: str
     image_url: str
+    image_conclusion: str
+    visible_signs: list[str]
+    limitations: list[str]
     visual_summary: str
     findings: list[str]
     likely_conditions: list[str]

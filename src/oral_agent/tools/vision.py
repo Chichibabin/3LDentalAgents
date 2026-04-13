@@ -44,6 +44,9 @@ class DentalImageTool:
                 "status": "ok",
                 "image_id": image["image_id"],
                 "image_url": image.get("url", ""),
+                "image_conclusion": parsed.get("image_conclusion", parsed.get("visual_summary", "已完成图像观察。")),
+                "visible_signs": parsed.get("visible_signs", parsed.get("findings", [])),
+                "limitations": parsed.get("limitations", []),
                 "visual_summary": parsed.get("visual_summary", "已完成图像观察。"),
                 "findings": parsed.get("findings", []),
                 "likely_conditions": parsed.get("likely_conditions", []),
@@ -59,6 +62,9 @@ class DentalImageTool:
                 "status": "ok",
                 "image_id": image["image_id"],
                 "image_url": image.get("url", ""),
+                "image_conclusion": cleaned[:120] or "视觉工具已返回结果，但未成功结构化。",
+                "visible_signs": [cleaned[:240]] if cleaned else [],
+                "limitations": ["本次图片结果未能完全结构化，建议结合原图和线下检查判断。"],
                 "visual_summary": cleaned[:180] or "视觉工具已返回结果，但未成功结构化。",
                 "findings": [cleaned[:240]] if cleaned else [],
                 "likely_conditions": [],
@@ -89,7 +95,8 @@ class DentalImageTool:
                             "text": (
                                 "请分析这张口腔影像，聚焦可见病灶、术区状态、牙体缺损、肿胀或异常表现。"
                                 "只输出 JSON，格式为："
-                                '{"visual_summary":"","findings":[""],"likely_conditions":[""],'
+                                '{"image_conclusion":"","visible_signs":[""],"limitations":[""],'
+                                '"visual_summary":"","findings":[""],"likely_conditions":[""],'
                                 '"recommended_followup":[""],"confidence":"low|medium|high"}'
                             ),
                         },

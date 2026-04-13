@@ -46,8 +46,8 @@ class VisualToolAgent(BaseAgent):
                     "error_code": str(exc),
                 }
             observations.append(result)
-            if result.get("status") == "ok" and result.get("visual_summary"):
-                summaries.append(f"图片{image.get('image_id', '')}: {result['visual_summary']}")
+            if result.get("status") == "ok" and result.get("image_conclusion"):
+                summaries.append(f"图片{image.get('image_id', '')}: {result['image_conclusion']}")
 
         merged_slots = dict(state.get("slots", {}))
         if summaries:

@@ -376,9 +376,55 @@ textarea { min-height: 116px; resize: none; }
   margin: 0;
   font-size: 16px;
 }
+.visual-card {
+  gap: 14px;
+}
+.visual-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+.visual-confidence {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-weight: 700;
+}
+.visual-card-grid {
+  display: grid;
+  gap: 12px;
+}
+.visual-card-section {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: #fff;
+  display: grid;
+  gap: 10px;
+}
+.visual-card-section p {
+  margin: 0;
+  line-height: 1.65;
+}
+.visual-card-label {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
 .summary-list {
   display: grid;
   gap: 10px;
+}
+.summary-list.compact {
+  gap: 8px;
+}
+.summary-list.warning p::before {
+  background: #d97706;
 }
 .summary-list p {
   margin: 0;
