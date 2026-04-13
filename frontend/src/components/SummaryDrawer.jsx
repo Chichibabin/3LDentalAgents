@@ -56,6 +56,25 @@ function SummaryListCard({ title, items }) {
   )
 }
 
+function ImagePreviewCard({ images }) {
+  if (!images || images.length === 0) return null
+  return (
+    <section className="summary-card">
+      <header className="summary-card-head">
+        <h3>相关图片</h3>
+      </header>
+      <div className="summary-image-grid">
+        {images.map((image, index) => (
+          <figure key={`${image.image_id || image.url || 'image'}-${index}`} className="summary-image-card">
+            <img src={image.url || image.image_url} alt={image.file_name || `图片 ${index + 1}`} className="summary-image-preview" />
+            <figcaption>{image.file_name || `图片 ${index + 1}`}</figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 function VisualObservationCard({ item, index }) {
   if (!item) return null
   const visibleSigns = item.visible_signs?.length ? item.visible_signs : item.findings || []
@@ -113,6 +132,15 @@ export function SummaryDrawer({ summary, open }) {
     summary.clinical_summary,
   ].filter(Boolean)
   const visualObservations = summary.visual_observations || []
+  const imageReferences = summary.image_references?.length
+    ? summary.image_references
+    : visualObservations
+        .filter((item) => item.image_url)
+        .map((item, index) => ({
+          image_id: item.image_id || `visual-${index}`,
+          url: item.image_url,
+          file_name: item.image_id ? `图片 ${item.image_id}` : `图片 ${index + 1}`,
+        }))
 
   return (
     <aside className="summary-drawer open">
@@ -128,6 +156,7 @@ export function SummaryDrawer({ summary, open }) {
         </div>
         <div className="summary-scroll">
           <SummaryListCard title="还需补充的信息" items={summary.missing_evidence || []} />
+          <ImagePreviewCard images={imageReferences} />
           {visualObservations.map((item, index) => <VisualObservationCard key={`${item.image_id || 'visual'}-${index}`} item={item} index={index} />)}
           <SummaryListCard title="护理建议" items={summary.care_plan || []} />
           <SummaryListCard title="需要警惕的情况" items={summary.warning_signs || []} />
