@@ -1,11 +1,27 @@
 import { DeveloperModeToggle } from './DeveloperModeToggle'
 
 export function ConversationHeader({ developerMode, setDeveloperMode, title, summaryOpen, onToggleSummary }) {
+  // 限制title最大显示长度，超出省略
+    const maxTitleLength = 32;
+  const displayTitle = (title || '新对话').length > maxTitleLength
+    ? (title || '新对话').slice(0, maxTitleLength) + '...'
+    : (title || '新对话');
   return (
     <header className="conversation-header compact">
-      <div>
+      <div style={{ minWidth: 0 }}>
         <p className="eyebrow">在线问诊</p>
-        <h1>{title || '新对话'}</h1>
+        <h1
+          style={{
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            maxWidth: '340px',
+            minWidth: 0,
+          }}
+          title={title || '新对话'}
+        >
+          {displayTitle}
+        </h1>
       </div>
       <div className="header-actions">
         <DeveloperModeToggle enabled={developerMode} onChange={setDeveloperMode} />
