@@ -81,6 +81,10 @@ h1, h2, p { margin: 0; }
   grid-template-rows: auto 1fr auto;
   padding: 18px;
   min-height: 0;
+  width: 320px;
+  min-width: 320px;
+  max-width: 320px;
+  box-sizing: border-box;
 }
 .sidebar-head, .sidebar-foot, .conversation-header {
   display: flex;
@@ -89,13 +93,15 @@ h1, h2, p { margin: 0; }
   gap: 12px;
 }
 .sidebar-list {
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   display: grid;
   gap: 12px;
   margin: 18px 0;
   padding-right: 4px;
   align-content: start;
   grid-auto-rows: max-content;
+  width: 100%;
 }
 .history-item {
   border: 1px solid #dfe7f3;
@@ -109,6 +115,10 @@ h1, h2, p { margin: 0; }
   text-align: left;
   align-content: start;
   transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .history-item-head {
   display: flex;
