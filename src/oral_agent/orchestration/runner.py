@@ -6,7 +6,7 @@ from oral_agent.config import Settings
 from oral_agent.llm import DashScopeClient
 from oral_agent.orchestration.graph import build_graph
 from oral_agent.state import ConversationState, ImageResource
-from oral_agent.tools import DentalImageTool
+from oral_agent.tools import DentalImageTool, OralKnowledgeTool
 
 
 def run_turn(
@@ -15,13 +15,20 @@ def run_turn(
     slots: dict[str, str] | None = None,
     current_images: list[ImageResource] | None = None,
     prior_visual_observations: list[dict] | None = None,
+    prior_knowledge_observations: list[dict] | None = None,
     settings: Settings | None = None,
     event_callback: EventCallback | None = None,
 ) -> ConversationState:
     """Run one turn of the multi-agent workflow with an optional streaming event callback."""
     client = DashScopeClient(settings) if settings is not None else None
     visual_tool = DentalImageTool(settings) if settings is not None and settings.visual_tool.enabled else None
-    agents = build_agents(client, visual_tool)
+    knowledge_tool = None
+    if settings is not None and settings.knowledge_tool.enabled:
+        try:
+            knowledge_tool = OralKnowledgeTool(settings)
+        except Exception:
+            knowledge_tool = None
+    agents = build_agents(client, visual_tool, knowledge_tool)
     graph = build_graph(agents, event_callback)
     graph_input: ConversationState = {
         "user_input": user_input,
@@ -29,6 +36,8 @@ def run_turn(
         "slots": slots or {},
         "current_images": current_images or [],
         "visual_observations": prior_visual_observations or [],
+        "knowledge_observations": prior_knowledge_observations or [],
+        "tool_results": [],
         "trace": [],
     }
     return graph.invoke(graph_input)

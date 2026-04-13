@@ -11,6 +11,7 @@ from openai import OpenAI
 from oral_agent.config import Settings
 from oral_agent.llm import extract_json_object
 from oral_agent.state import ImageResource, VisualToolResult
+from oral_agent.tools.base import ToolExecutionResult, build_tool_result
 
 
 class VisionToolError(RuntimeError):
@@ -74,6 +75,18 @@ class DentalImageTool:
                 "confidence": "medium",
                 "raw_response": cleaned,
             }
+
+    def to_tool_result(self, result: VisualToolResult) -> ToolExecutionResult:
+        return build_tool_result(
+            tool_name=self.TOOL_NAME,
+            tool_version=self.TOOL_VERSION,
+            status=result.get("status", "ok"),
+            result=result,
+            raw_response=result.get("raw_response", ""),
+            error_code=result.get("error_code", ""),
+            error_message=result.get("error_message", ""),
+            latency_ms=int(result.get("latency_ms", 0) or 0),
+        )
 
     def _complete(self, data_url: str) -> str:
         response = self.client.chat.completions.create(

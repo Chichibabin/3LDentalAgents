@@ -67,6 +67,8 @@ class ClinicalSynthesisAgent(BaseAgent):
             rationale.append(f"不适已持续{slots['duration']}。")
         if slots.get("pain_trigger"):
             rationale.append(f"与{slots['pain_trigger']}有关，这对判断病因很关键。")
+        if slots.get("knowledge_summary"):
+            rationale.append(f"专科知识检索提示：{slots['knowledge_summary']}")
         care_plan = ["近期尽量减少刺激患处的冷、热、酸、甜或咬合负担。"]
         if intent == "post_op_guidance":
             summary = "目前更像是术后恢复中的局部反应，需要结合恢复阶段继续观察。"

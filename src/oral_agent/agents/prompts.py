@@ -58,6 +58,8 @@ def build_router_prompts(conversation: str, user_input: str) -> tuple[str, str]:
           "chief_concern": "一句话概括用户最核心的问题",
           "intent_reason": "为什么这样判断",
           "suggested_path": "should_followup|can_synthesize",
+          "knowledge_requested": true,
+          "knowledge_reason": "若需要知识工具，说明原因；否则写空字符串",
           "suspected_risk_flags": ["列出需要警惕的危险信号，没有则空数组"],
           "conflict_notes": ["列出前后不一致或不确定点，没有则空数组"],
           "slots": {{

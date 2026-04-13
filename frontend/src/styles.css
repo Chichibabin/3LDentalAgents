@@ -387,6 +387,9 @@ textarea { min-height: 116px; resize: none; }
 .visual-card {
   gap: 14px;
 }
+.knowledge-card {
+  gap: 14px;
+}
 .visual-card-preview {
   margin: 0;
   display: grid;
@@ -450,6 +453,21 @@ textarea { min-height: 116px; resize: none; }
   color: var(--muted);
   font-weight: 700;
   letter-spacing: 0.04em;
+}
+.knowledge-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.knowledge-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 8px 12px;
+  background: #eef5ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
 }
 .summary-list {
   display: grid;

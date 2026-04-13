@@ -13,6 +13,7 @@ def build_graph(agents: dict[str, object], event_callback: EventCallback | None 
 
     graph.add_node("visual_tool", _agent_node(agents["visual_tool"], event_callback))
     graph.add_node("router", _agent_node(agents["router"], event_callback))
+    graph.add_node("knowledge_tool", _agent_node(agents["knowledge_tool"], event_callback))
     graph.add_node("evidence_planner", _agent_node(agents["evidence_planner"], event_callback))
     graph.add_node("inquiry", _agent_node(agents["inquiry"], event_callback))
     graph.add_node("clinical_synthesis", _agent_node(agents["clinical_synthesis"], event_callback))
@@ -20,7 +21,8 @@ def build_graph(agents: dict[str, object], event_callback: EventCallback | None 
 
     graph.add_edge(START, "visual_tool")
     graph.add_edge("visual_tool", "router")
-    graph.add_edge("router", "evidence_planner")
+    graph.add_edge("router", "knowledge_tool")
+    graph.add_edge("knowledge_tool", "evidence_planner")
     graph.add_conditional_edges(
         "evidence_planner",
         _choose_after_evidence,

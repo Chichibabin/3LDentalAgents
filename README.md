@@ -11,6 +11,7 @@
 - 聊天区内部滚动，输入框固定底部，过程卡片折叠后自动定位到最终回复
 - Router、证据评估、追问、综合研判、安全校验均为独立智能体模块
 - 支持上传口腔图片，并将图片交给独立的“视觉感知工具”分析后再参与问诊
+- 支持选择性调用 Graph-RAG 专科知识工具，为治疗决策、并发症解释、就诊科室等问题补充知识依据
 
 ## 问诊路径
 
@@ -27,6 +28,7 @@
 3. `app.db_path` 用于指定 SQLite 数据库文件位置。
 4. `app.upload_dir` 用于指定图片上传目录。
 5. `visual_tool` 用于配置本地部署的多模态视觉工具服务。
+6. `neo4j` 与 `knowledge_tool` 用于配置 Graph-RAG 专科知识工具。
 
 ## 图片与视觉工具
 
@@ -36,6 +38,32 @@
 - 当前封装的标准协议是：
   - `analyze_dental_image(image_path)`
 - 视觉工具会返回结构化图像观察结果，并作为额外证据回灌到问诊流程中
+
+## Graph-RAG 知识工具
+
+- Graph-RAG 工具已内聚到 `3LDentalAgents`，运行时不依赖外部仓库代码
+- Neo4j 推荐使用项目内脚本部署，并通过 `OralGraph/ClassifyTree` 源数据重建导入
+- 知识工具默认选择性触发：主要用于治疗决策、机制解释、适应症/并发症/就诊科室等问题
+- 检索结果会以“知识依据卡”的形式出现在病情摘要中
+
+默认知识工具配置：
+
+```yaml
+neo4j:
+  uri: "bolt://127.0.0.1:18687"
+  username: "neo4j"
+  password: "oral-neo4j-password"
+  database: "neo4j"
+
+knowledge_tool:
+  enabled: true
+  chat_model: "qwen-plus"
+  embedding_model: "text-embedding-v3"
+  entity_vector_path: "/home/sjqi/GraphRAG4OralHealth/GraphRAG_System/data/node_properties_embeddings_typed.npz"
+  timeout_seconds: 90
+```
+
+Neo4j 启动和导入请参考 [docs/DEPLOY_KNOWLEDGE_TOOL.md](/home/sjqi/3LDentalAgents/docs/DEPLOY_KNOWLEDGE_TOOL.md)。
 
 默认视觉工具配置：
 

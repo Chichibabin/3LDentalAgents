@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from oral_agent.agents.base import BaseAgent, EventCallback
 from oral_agent.state import ConversationState
-from oral_agent.tools import DentalImageTool, VisionToolError
+from oral_agent.tools import DentalImageTool, VisionToolError, execute_tool_call
 
 
 class VisualToolAgent(BaseAgent):
@@ -26,24 +26,37 @@ class VisualToolAgent(BaseAgent):
         )
 
         observations = list(state.get("visual_observations", []))
+        tool_results = list(state.get("tool_results", []))
         summaries: list[str] = []
+        tool_name = getattr(self.tool, "TOOL_NAME", "analyze_dental_image")
+        tool_version = getattr(self.tool, "TOOL_VERSION", "1.0")
+        timeout_seconds = int(getattr(getattr(self.tool, "settings", None), "visual_tool", object()).timeout_seconds) if getattr(getattr(self.tool, "settings", None), "visual_tool", None) else 180
         for image in images:
-            try:
-                result = self.tool.analyze_dental_image(image)
-            except VisionToolError as exc:
+            result, tool_result = execute_tool_call(
+                tool_name=tool_name,
+                tool_version=tool_version,
+                timeout_seconds=timeout_seconds,
+                operation=lambda image=image: self.tool.analyze_dental_image(image),
+            )
+            tool_results.append(tool_result)
+            if result is None:
                 result = {
-                    "tool_name": "analyze_dental_image",
-                    "tool_version": "1.0",
+                    "tool_name": tool_name,
+                    "tool_version": tool_version,
                     "status": "error",
                     "image_id": image.get("image_id", ""),
                     "image_url": image.get("url", ""),
                     "visual_summary": "视觉工具未能完成本次分析。",
                     "findings": [],
+                    "visible_signs": [],
+                    "limitations": [tool_result.get("error_message", "视觉工具执行失败。")],
                     "likely_conditions": [],
                     "recommended_followup": [],
                     "confidence": "low",
-                    "raw_response": "",
-                    "error_code": str(exc),
+                    "raw_response": tool_result.get("raw_response", ""),
+                    "error_code": tool_result.get("error_code", ""),
+                    "error_message": tool_result.get("error_message", ""),
+                    "latency_ms": tool_result.get("latency_ms", 0),
                 }
             observations.append(result)
             if result.get("status") == "ok" and result.get("image_conclusion"):
@@ -62,6 +75,7 @@ class VisualToolAgent(BaseAgent):
             "slots": merged_slots,
             "visual_observations": observations,
             "image_references": images,
+            "tool_results": tool_results,
             "trace": self.append_event(
                 state,
                 "complete",

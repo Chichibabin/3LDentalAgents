@@ -28,6 +28,9 @@ def conversation_text(state: ConversationState) -> str:
     for observation in state.get("visual_observations", [])[-3:]:
         if observation.get("status") == "ok" and observation.get("visual_summary"):
             lines.append(f"视觉工具: {observation.get('visual_summary', '')}")
+    for observation in state.get("knowledge_observations", [])[-2:]:
+        if observation.get("status") == "ok" and observation.get("knowledge_summary"):
+            lines.append(f"知识工具: {observation.get('knowledge_summary', '')}")
     lines.append(f"用户: {state.get('user_input', '')}")
     return "\n".join(lines[-12:])
 
@@ -189,6 +192,7 @@ def determine_sufficiency(intent: str, slots: dict[str, str]) -> tuple[str, list
                 slots.get("swelling"),
                 slots.get("fever"),
                 slots.get("visual_summary"),
+                slots.get("knowledge_summary"),
             ]
             if value
         )
@@ -220,3 +224,22 @@ def determine_sufficiency(intent: str, slots: dict[str, str]) -> tuple[str, list
     sufficiency_status = "sufficient" if sufficient else "insufficient"
     reasoning_summary = "当前关键信息已足以给出保守初步建议。" if sufficient else "当前仍有阻断性信息缺口，需要继续澄清。"
     return sufficiency_status, blocking[:2], optional[:3], checklist_map[intent], reasoning_summary
+
+
+def should_trigger_knowledge_tool(user_input: str, intent: str) -> tuple[bool, str]:
+    text = user_input.lower()
+    if intent == "treatment_decision":
+        return True, "当前问题涉及治疗选择，适合补充专科知识依据。"
+    if intent == "symptom_assessment":
+        keywords = ["为什么", "是什么", "可能是什么", "适应症", "并发症", "禁忌", "科室", "依据", "原理", "机制"]
+        if any(keyword in user_input for keyword in keywords):
+            return True, "当前问题带有解释型或依据型诉求，适合调用知识图谱检索。"
+    if intent == "post_op_guidance":
+        keywords = ["正常吗", "并发症", "为什么", "复诊", "感染", "依据", "机制"]
+        if any(keyword in user_input for keyword in keywords):
+            return True, "当前术后问题涉及并发症解释或复诊依据，适合补充知识检索。"
+    if intent == "prevention_or_sensitivity":
+        keywords = ["为什么", "原理", "机制", "如何预防", "适合", "依据"]
+        if any(keyword in user_input for keyword in keywords):
+            return True, "当前问题需要预防或护理层面的知识解释。"
+    return False, ""

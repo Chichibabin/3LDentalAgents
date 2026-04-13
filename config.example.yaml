@@ -17,3 +17,16 @@ visual_tool:
   base_url: "http://127.0.0.1:18001/v1"
   model: "dentistry-qwen3.5-9b"
   timeout_seconds: 180
+
+neo4j:
+  uri: "bolt://127.0.0.1:18687"
+  username: "neo4j"
+  password: "oral-neo4j-password"
+  database: "neo4j"
+
+knowledge_tool:
+  enabled: true
+  chat_model: "qwen-plus"
+  embedding_model: "text-embedding-v3"
+  entity_vector_path: "/home/sjqi/GraphRAG4OralHealth/GraphRAG_System/data/node_properties_embeddings_typed.npz"
+  timeout_seconds: 90

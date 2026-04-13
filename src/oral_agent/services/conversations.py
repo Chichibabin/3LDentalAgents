@@ -172,6 +172,7 @@ class ConversationService:
                 state.get("slots", {}),
                 current_images,
                 state.get("visual_observations", []),
+                state.get("knowledge_observations", []),
                 self.settings,
                 callback,
             )

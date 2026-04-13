@@ -4,6 +4,8 @@ import unittest
 
 from oral_agent.agents.evidence_planner import EvidencePlannerAgent
 from oral_agent.agents.inquiry import InquiryAgent
+from oral_agent.agents.knowledge_tool import KnowledgeToolAgent
+from oral_agent.agents.router import RouterAgent
 from oral_agent.agents.visual_tool import VisualToolAgent
 
 
@@ -70,3 +72,55 @@ class AgentUtilitiesTestCase(unittest.TestCase):
         self.assertIn("visual_summary", result["slots"])
         self.assertEqual(result["visual_observations"][0]["image_id"], "img-1")
         self.assertEqual(result["visual_observations"][0]["image_conclusion"], "图像更像右下后牙局部缺损影，需结合口内检查确认。")
+
+    def test_router_heuristic_sets_knowledge_trigger_for_treatment_decision(self) -> None:
+        agent = RouterAgent()
+        result = agent.run(
+            {
+                "user_input": "医生说这颗牙可能要根管治疗，真的必须做吗？",
+                "conversation_history": [],
+                "slots": {},
+                "trace": [],
+            }
+        )
+        self.assertEqual(result["intent"], "treatment_decision")
+        self.assertTrue(result["knowledge_requested"])
+        self.assertIn("知识", result["knowledge_reason"])
+
+    def test_knowledge_tool_agent_adds_summary_and_evidence(self) -> None:
+        class FakeKnowledgeTool:
+            TOOL_NAME = "retrieve_oral_knowledge"
+            TOOL_VERSION = "1.0"
+            settings = type("Settings", (), {"knowledge_tool": type("Knowledge", (), {"timeout_seconds": 5})()})()
+
+            def retrieve_oral_knowledge(self, query, *, intent="", conversation=""):
+                return {
+                    "tool_name": "retrieve_oral_knowledge",
+                    "tool_version": "1.0",
+                    "status": "ok",
+                    "knowledge_summary": "知识图谱提示该问题与根管治疗适应症和牙髓炎表现相关。",
+                    "resolved_entities": [{"name": "牙髓炎", "label": "口腔疾病", "score": 0.9, "match_type": "vector"}],
+                    "resolved_relations": [{"head": "根管治疗", "relation": "治疗", "tail": "牙髓炎"}],
+                    "evidence_nodes": [{"name": "牙髓炎", "labels": ["口腔疾病"], "properties": {"名称": "牙髓炎"}}],
+                    "evidence_paths": [{"head": "根管治疗", "relation": "治疗", "tail": "牙髓炎"}],
+                    "limitations": ["仅作为图谱辅助依据，仍需结合临床检查。"],
+                    "confidence": "medium",
+                    "raw_response": "",
+                }
+
+        agent = KnowledgeToolAgent(FakeKnowledgeTool())
+        result = agent.run(
+            {
+                "user_input": "根管治疗真的必须做吗？",
+                "intent": "treatment_decision",
+                "knowledge_requested": True,
+                "knowledge_reason": "需要补充治疗适应症依据",
+                "slots": {},
+                "knowledge_observations": [],
+                "tool_results": [],
+                "trace": [],
+            }
+        )
+        self.assertEqual(result["knowledge_summary"], "知识图谱提示该问题与根管治疗适应症和牙髓炎表现相关。")
+        self.assertIn("knowledge_summary", result["slots"])
+        self.assertEqual(result["knowledge_evidence"]["entities"][0]["name"], "牙髓炎")

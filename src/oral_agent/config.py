@@ -131,12 +131,64 @@ class VisualToolSettings(BaseModel):
         return value
 
 
+class Neo4jSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    uri: str = "bolt://127.0.0.1:18687"
+    username: str = "neo4j"
+    password: str = "oral-neo4j-password"
+    database: str = "neo4j"
+
+    @field_validator("uri")
+    @classmethod
+    def validate_uri(cls, value: str) -> str:
+        value = value.strip()
+        if not value.startswith(("bolt://", "neo4j://")):
+            raise ValueError("neo4j.uri must start with bolt:// or neo4j://.")
+        return value
+
+    @field_validator("username", "password", "database")
+    @classmethod
+    def validate_non_empty(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("neo4j.username, neo4j.password and neo4j.database must not be empty.")
+        return value
+
+
+class KnowledgeToolSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    chat_model: str = "qwen-plus"
+    embedding_model: str = "text-embedding-v3"
+    entity_vector_path: str = "/home/sjqi/GraphRAG4OralHealth/GraphRAG_System/data/node_properties_embeddings_typed.npz"
+    timeout_seconds: int = 90
+
+    @field_validator("chat_model", "embedding_model", "entity_vector_path")
+    @classmethod
+    def validate_non_empty(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("knowledge_tool.chat_model, knowledge_tool.embedding_model and knowledge_tool.entity_vector_path must not be empty.")
+        return value
+
+    @field_validator("timeout_seconds")
+    @classmethod
+    def validate_timeout(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("knowledge_tool.timeout_seconds must be positive.")
+        return value
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     llm: LLMSettings
     app: AppSettings
     visual_tool: VisualToolSettings = VisualToolSettings()
+    neo4j: Neo4jSettings = Neo4jSettings()
+    knowledge_tool: KnowledgeToolSettings = KnowledgeToolSettings()
 
 
 def _read_yaml(path: Path) -> dict[str, Any]:

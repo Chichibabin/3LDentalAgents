@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from oral_agent.agents.base import BaseAgent, EventCallback
 from oral_agent.agents.prompts import build_router_prompts
-from oral_agent.agents.utils import clean_slots, conversation_text, intent_from_text, parse_slots_from_text
+from oral_agent.agents.utils import clean_slots, conversation_text, intent_from_text, parse_slots_from_text, should_trigger_knowledge_tool
 from oral_agent.llm import JSONModelClient
 from oral_agent.state import ConversationState
 
@@ -33,6 +33,8 @@ class RouterAgent(BaseAgent):
             "decision": decision,
             "chief_concern": result.get("chief_concern", ""),
             "confidence": result.get("confidence", 0.0),
+            "knowledge_requested": bool(result.get("knowledge_requested", False)),
+            "knowledge_reason": result.get("knowledge_reason", ""),
             "suspected_risk_flags": result.get("suspected_risk_flags", []),
             "conflict_notes": result.get("conflict_notes", []),
             "slots": slots,
@@ -40,6 +42,8 @@ class RouterAgent(BaseAgent):
         return {
             "intent": result.get("intent", "unclear_or_non_oral"),
             "intent_reason": result.get("intent_reason", "已完成意图路由。"),
+            "knowledge_requested": bool(result.get("knowledge_requested", False)),
+            "knowledge_reason": result.get("knowledge_reason", ""),
             "decision": decision,
             "slots": slots,
             "trace": self.append_event(
@@ -80,12 +84,15 @@ class RouterAgent(BaseAgent):
             suggested_path = "can_synthesize"
         if intent == "unclear_or_non_oral":
             suggested_path = "should_followup"
+        knowledge_requested, knowledge_reason = should_trigger_knowledge_tool(user_input, intent)
         return {
             "intent": intent,
             "confidence": confidence,
             "chief_concern": user_input.strip()[:50],
             "intent_reason": reason,
             "suggested_path": suggested_path,
+            "knowledge_requested": knowledge_requested,
+            "knowledge_reason": knowledge_reason,
             "suspected_risk_flags": [flag for flag in [parsed_slots.get("fever"), parsed_slots.get("swelling")] if flag],
             "conflict_notes": [note for note in parsed_slots.get("negatives", []) if note in {"目前不疼"}],
             "slots": parsed_slots,

@@ -58,6 +58,49 @@ class VisualToolResult(TypedDict, total=False):
     confidence: str
     raw_response: str
     error_code: str
+    error_message: str
+    latency_ms: int
+
+
+class ToolExecutionResult(TypedDict, total=False):
+    tool_name: str
+    tool_version: str
+    status: str
+    result: dict[str, Any]
+    raw_response: str
+    error_code: str
+    error_message: str
+    latency_ms: int
+
+
+class KnowledgeEntity(TypedDict, total=False):
+    name: str
+    label: str
+    score: float
+    match_type: str
+
+
+class KnowledgeRelation(TypedDict, total=False):
+    head: str
+    relation: str
+    tail: str
+
+
+class KnowledgeToolResult(TypedDict, total=False):
+    tool_name: str
+    tool_version: str
+    status: str
+    knowledge_summary: str
+    resolved_entities: list[KnowledgeEntity]
+    resolved_relations: list[KnowledgeRelation]
+    evidence_nodes: list[dict[str, Any]]
+    evidence_paths: list[dict[str, Any]]
+    limitations: list[str]
+    confidence: str
+    raw_response: str
+    error_code: str
+    error_message: str
+    latency_ms: int
 
 
 class TurnRecord(TypedDict, total=False):
@@ -74,11 +117,17 @@ class ConversationState(TypedDict, total=False):
     conversation_history: list[dict[str, str]]
     intent: IntentType
     intent_reason: str
+    knowledge_requested: bool
+    knowledge_reason: str
     decision: DecisionType
     slots: dict[str, str]
     current_images: list[ImageResource]
     image_references: list[ImageResource]
     visual_observations: list[VisualToolResult]
+    knowledge_observations: list[KnowledgeToolResult]
+    knowledge_summary: str
+    knowledge_evidence: dict[str, Any]
+    tool_results: list[ToolExecutionResult]
     evidence_checklist: list[EvidenceItem]
     missing_evidence: list[str]
     optional_gaps: list[str]

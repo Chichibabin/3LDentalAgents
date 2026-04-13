@@ -153,6 +153,38 @@ class ApiTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(observation["visible_signs"][0], "牙体局部可见深色缺损影")
         self.assertEqual(observation["limitations"][0], "单张照片无法替代口内探诊")
 
+    async def test_state_serializes_knowledge_observation_cards(self) -> None:
+        headers = await self.auth_headers()
+        conversation_id = (await self.client.post("/api/conversations", headers=headers)).json()["conversation_id"]
+        self.app.state.conversations.storage.complete_turn(
+            conversation_id,
+            "turn-knowledge",
+            "这是知识工具测试回复",
+            {
+                "knowledge_observations": [
+                    {
+                        "tool_name": "retrieve_oral_knowledge",
+                        "tool_version": "1.0",
+                        "status": "ok",
+                        "knowledge_summary": "知识图谱提示妊娠期龈炎通常应前往牙周相关科室就诊。",
+                        "resolved_entities": [{"name": "妊娠期龈炎", "label": "口腔疾病", "score": 1.0, "match_type": "exact"}],
+                        "resolved_relations": [{"head": "妊娠期龈炎", "relation": "就诊", "tail": "牙周科"}],
+                        "evidence_nodes": [],
+                        "evidence_paths": [{"head": "妊娠期龈炎", "relation": "就诊", "tail": "牙周科"}],
+                        "limitations": ["具体分诊仍需结合实际医院设置。"],
+                        "confidence": "medium",
+                    }
+                ],
+                "knowledge_summary": "知识图谱提示妊娠期龈炎通常应前往牙周相关科室就诊。",
+            },
+            "2026-01-01T00:00:00+00:00",
+        )
+        state = await self.client.get(f"/api/conversations/{conversation_id}/state", headers=headers)
+        self.assertEqual(state.status_code, 200)
+        observation = state.json()["last_state"]["knowledge_observations"][0]
+        self.assertEqual(observation["knowledge_summary"], "知识图谱提示妊娠期龈炎通常应前往牙周相关科室就诊。")
+        self.assertEqual(observation["resolved_relations"][0]["tail"], "牙周科")
+
     async def test_delete_uploaded_image(self) -> None:
         headers = await self.auth_headers()
         conversation_id = (await self.client.post("/api/conversations", headers=headers)).json()["conversation_id"]

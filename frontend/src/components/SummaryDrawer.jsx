@@ -124,9 +124,76 @@ function VisualObservationCard({ item, image, index, onPreview }) {
   )
 }
 
+function KnowledgeEvidenceCard({ item, index }) {
+  if (!item) return null
+  const confidenceLabel = {
+    low: '低',
+    medium: '中',
+    high: '高',
+  }[item.confidence] || '未标注'
+  const entities = item.resolved_entities || []
+  const relations = item.resolved_relations || []
+  const limitations = item.limitations || []
+
+  return (
+    <section className="summary-card knowledge-card">
+      <header className="summary-card-head visual-card-head">
+        <div>
+          <h3>{`知识依据 ${index + 1}`}</h3>
+          <p className="muted">{item.knowledge_summary || '已返回专科知识依据。'}</p>
+        </div>
+        <span className="visual-confidence">{`置信度 ${confidenceLabel}`}</span>
+      </header>
+      <div className="visual-card-grid">
+        <div className="visual-card-section">
+          <span className="visual-card-label">知识摘要</span>
+          <p>{item.knowledge_summary || '暂无结构化知识摘要'}</p>
+        </div>
+        <div className="visual-card-section">
+          <span className="visual-card-label">命中实体</span>
+          {entities.length ? (
+            <div className="knowledge-chip-list">
+              {entities.map((entry, entryIndex) => (
+                <span key={`entity-${index}-${entryIndex}`} className="knowledge-chip">
+                  {entry.name}{entry.label ? ` · ${entry.label}` : ''}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="muted">本轮未命中明确实体</p>
+          )}
+        </div>
+        <div className="visual-card-section">
+          <span className="visual-card-label">命中关系 / 路径</span>
+          {relations.length ? (
+            <div className="summary-list compact">
+              {relations.map((entry, entryIndex) => (
+                <p key={`relation-${index}-${entryIndex}`}>{`${entry.head} - ${entry.relation} - ${entry.tail}`}</p>
+              ))}
+            </div>
+          ) : (
+            <p className="muted">本轮未命中明确关系路径</p>
+          )}
+        </div>
+        <div className="visual-card-section">
+          <span className="visual-card-label">局限性</span>
+          {limitations.length ? (
+            <div className="summary-list compact warning">
+              {limitations.map((entry, entryIndex) => <p key={`knowledge-limit-${index}-${entryIndex}`}>{entry}</p>)}
+            </div>
+          ) : (
+            <p className="muted">知识检索结果仍需结合问诊和面诊综合判断。</p>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+
 export function SummaryDrawer({ summary, open }) {
   const [previewImage, setPreviewImage] = useState(null)
   const visualObservations = summary.visual_observations || []
+  const knowledgeObservations = summary.knowledge_observations || []
   const imageReferences = useMemo(() => (
     summary.image_references?.length
       ? summary.image_references
@@ -171,6 +238,13 @@ export function SummaryDrawer({ summary, open }) {
                 image={imageMap[item.image_id] || null}
                 index={index}
                 onPreview={setPreviewImage}
+              />
+            ))}
+            {knowledgeObservations.map((item, index) => (
+              <KnowledgeEvidenceCard
+                key={`knowledge-${index}-${item.knowledge_summary || item.tool_name || 'item'}`}
+                item={item}
+                index={index}
               />
             ))}
             <SummaryListCard title="护理建议" items={summary.care_plan || []} />
