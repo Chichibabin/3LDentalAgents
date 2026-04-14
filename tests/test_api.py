@@ -152,6 +152,8 @@ class ApiTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(observation["image_conclusion"], "图像更像局部牙体缺损表现。")
         self.assertEqual(observation["visible_signs"][0], "牙体局部可见深色缺损影")
         self.assertEqual(observation["limitations"][0], "单张照片无法替代口内探诊")
+        self.assertTrue(observation["image_url"].endswith(f"/api/images/{image['image_id']}?token=" + headers["Authorization"][7:]))
+        self.assertEqual(state.json()["last_state"]["image_references"][0]["image_id"], image["image_id"])
 
     async def test_state_serializes_knowledge_observation_cards(self) -> None:
         headers = await self.auth_headers()

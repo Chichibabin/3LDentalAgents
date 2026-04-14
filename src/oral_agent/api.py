@@ -139,14 +139,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             state = service.get_state(int(user["id"]), conversation_id)
             token = _token_from_header(request)
+            all_images: list[dict] = []
             for turn in state.get("turns", []):
                 turn["images"] = [_serialize_image(image, request, token) for image in turn.get("images", [])]
+                all_images.extend(turn["images"])
             state["pending_images"] = [_serialize_image(image, request, token) for image in state.get("pending_images", [])]
+            all_images.extend(state["pending_images"])
+            image_map = {image["image_id"]: image for image in all_images}
             if "last_state" in state and isinstance(state["last_state"], dict):
-                state["last_state"]["image_references"] = [
+                explicit_refs = [
                     _serialize_image(image, request, token)
                     for image in state["last_state"].get("image_references", [])
                 ]
+                for image in explicit_refs:
+                    image_map[image["image_id"]] = image
+                state["last_state"]["image_references"] = list(image_map.values())
+                for observation in state["last_state"].get("visual_observations", []):
+                    image_id = observation.get("image_id")
+                    if image_id and image_id in image_map:
+                        observation["image_url"] = image_map[image_id]["url"]
             return state
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="conversation_not_found") from exc
