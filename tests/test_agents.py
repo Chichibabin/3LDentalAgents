@@ -56,12 +56,12 @@ class AgentUtilitiesTestCase(unittest.TestCase):
             [],
             ["炎症具体表现", "日常清洁习惯"],
             [],
-            "ask_followup",
+            "provide_guidance",
         )
-        self.assertIn("个体化诊疗重点", summary)
-        self.assertIn("继续追问", summary)
+        self.assertIn("个体化建议", summary)
+        self.assertIn("并入回复", summary)
 
-    def test_evidence_planner_asks_followup_for_personalized_context_gaps(self) -> None:
+    def test_evidence_planner_allows_guidance_with_personalized_context_gaps(self) -> None:
         agent = EvidencePlannerAgent()
         result = agent.run(
             {
@@ -76,9 +76,9 @@ class AgentUtilitiesTestCase(unittest.TestCase):
                 "trace": [],
             }
         )
-        self.assertEqual(result["decision"], "ask_followup")
-        self.assertNotEqual(result.get("stop_reason"), "completed")
-        self.assertTrue(result["missing_evidence"] or result["high_impact_followup"] or result["optional_gaps"])
+        self.assertEqual(result["decision"], "provide_guidance")
+        self.assertTrue(result["high_impact_followup"])
+        self.assertEqual(result["sufficiency_status"], "sufficient")
 
     def test_followup_priority_matrix_prefers_high_value_personalized_questions(self) -> None:
         blocking, high_impact, optional, _ = prioritize_followup_gaps(

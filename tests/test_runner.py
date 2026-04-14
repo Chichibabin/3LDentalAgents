@@ -40,17 +40,18 @@ class RunTurnTestCase(unittest.TestCase):
         result = run_turn("拔牙后第三天伤口发白，有点疼。")
         self.assertEqual(result["intent"], "post_op_guidance")
 
-    def test_personalized_elderly_denture_case_asks_followup(self) -> None:
+    def test_personalized_elderly_denture_case_gives_guidance_with_embedded_followup(self) -> None:
         events = []
         result = run_turn(
             "80周岁的老人，现有固定义齿，但口腔出现炎症和异味，建议的口腔保健和诊疗重点是什么？",
             event_callback=events.append,
         )
         self.assertEqual(result["intent"], "symptom_assessment")
-        self.assertEqual(result["stop_reason"], "awaiting_more_information")
+        self.assertEqual(result["stop_reason"], "completed")
         self.assertTrue(result.get("high_impact_followup"))
-        self.assertTrue(any(event["agent"] == "Inquiry Agent" for event in events))
-        self.assertFalse(any(event["agent"] == "Clinical Synthesis Agent" for event in events))
+        self.assertIn("如果你愿意进一步细化建议", result["final_answer"])
+        self.assertFalse(any(event["agent"] == "Inquiry Agent" for event in events))
+        self.assertTrue(any(event["agent"] == "Clinical Synthesis Agent" for event in events))
 
     def test_high_risk_overrides_answer(self) -> None:
         result = run_turn("拔牙后脸肿了还发热，张口受限。")

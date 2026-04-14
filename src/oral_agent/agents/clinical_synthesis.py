@@ -17,11 +17,19 @@ class ClinicalSynthesisAgent(BaseAgent):
         self.emit("start", "证据基本充分，正在形成初步建议与护理方向。", None, callback, title="综合研判", next_action="整理建议与风险提示")
         conversation = conversation_text(state)
         blocking_gaps = state.get("missing_evidence", [])
+        high_impact_followup = state.get("high_impact_followup", []) if isinstance(state.get("high_impact_followup"), list) else []
         optional_gaps = state.get("optional_gaps", []) if isinstance(state.get("optional_gaps"), list) else []
         result = (
             self.use_fallback_on_error(
                 callback,
-                lambda: self._llm_result(conversation, state.get("intent", "unclear_or_non_oral"), state.get("slots", {}), blocking_gaps, optional_gaps),
+                lambda: self._llm_result(
+                    conversation,
+                    state.get("intent", "unclear_or_non_oral"),
+                    state.get("slots", {}),
+                    blocking_gaps,
+                    high_impact_followup,
+                    optional_gaps,
+                ),
                 lambda: self._heuristic_result(state),
             )
             if self.client
@@ -39,6 +47,7 @@ class ClinicalSynthesisAgent(BaseAgent):
             "warning_signs": warning_signs,
             "branch_taken": "synthesis",
             "uncertainty_note": uncertainty_note,
+            "high_impact_followup": high_impact_followup,
         }
         return {
             "clinical_summary": clinical_summary or "已完成初步综合研判。",
@@ -57,13 +66,29 @@ class ClinicalSynthesisAgent(BaseAgent):
             ),
         }
 
-    def _llm_result(self, conversation: str, intent: str, slots: dict[str, str], blocking_gaps: list[str], optional_gaps: list[str]) -> dict:
-        system_prompt, user_prompt = build_clinical_synthesis_prompts(conversation, intent, slots, blocking_gaps, optional_gaps)
+    def _llm_result(
+        self,
+        conversation: str,
+        intent: str,
+        slots: dict[str, str],
+        blocking_gaps: list[str],
+        high_impact_followup: list[str],
+        optional_gaps: list[str],
+    ) -> dict:
+        system_prompt, user_prompt = build_clinical_synthesis_prompts(
+            conversation,
+            intent,
+            slots,
+            blocking_gaps,
+            high_impact_followup,
+            optional_gaps,
+        )
         return self.client.complete_json(system_prompt, user_prompt)
 
     def _heuristic_result(self, state: ConversationState) -> dict:
         intent = state.get("intent", "unclear_or_non_oral")
         slots = state.get("slots", {})
+        high_impact_followup = state.get("high_impact_followup", []) if isinstance(state.get("high_impact_followup"), list) else []
         summary = "目前更像是需要进一步线下面诊确认的口腔问题。"
         uncertainty_note = "当前建议基于文字描述给出，仍需结合线下检查确认。"
         rationale: list[str] = []
@@ -103,6 +128,9 @@ class ClinicalSynthesisAgent(BaseAgent):
             f"根据目前提供的信息，{summary} {uncertainty_note}"
             " 现阶段更适合给出分诊和护理建议，不能替代医生面诊、口内检查或影像检查。"
         )
+        if high_impact_followup:
+            supplement = "；".join(high_impact_followup[:2])
+            final_answer += f" 如果你愿意进一步细化建议，也可以再补充：{supplement}。"
         return {
             "clinical_summary": summary,
             "uncertainty_note": uncertainty_note,

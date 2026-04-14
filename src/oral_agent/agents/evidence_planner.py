@@ -29,7 +29,7 @@ class EvidencePlannerAgent(BaseAgent):
         high_impact = result.get("high_impact_followup", [])
         optional = result.get("optional_gaps", [])
         sufficiency_status = result.get("sufficiency_status", "insufficient")
-        decision = "provide_guidance" if sufficiency_status == "sufficient" and not blocking and not high_impact else "ask_followup"
+        decision = "provide_guidance" if not blocking else "ask_followup"
         if state.get("intent") == "unclear_or_non_oral":
             decision = "ask_followup"
         payload = {
@@ -38,6 +38,7 @@ class EvidencePlannerAgent(BaseAgent):
             "high_impact_followup": high_impact,
             "optional_gaps": optional,
             "branch_taken": "synthesis" if decision == "provide_guidance" else "inquiry",
+            "response_mode": "guidance_with_optional_followup" if decision == "provide_guidance" and high_impact else "direct_followup" if decision == "ask_followup" else "direct_guidance",
             "reasoning_summary": self._grounded_summary(state, sufficiency_status, blocking, high_impact, optional, decision),
         }
         readable = payload["reasoning_summary"]
@@ -110,11 +111,11 @@ class EvidencePlannerAgent(BaseAgent):
             prefix = "目前用户已提供了部分病情信息。"
 
         if sufficiency_status == "sufficient" and decision == "provide_guidance":
+            if high_impact:
+                return prefix + "当前已足以先给出保守建议；同时仍有少量会显著影响个体化建议的信息，系统会把这些补充点自然并入回复，供用户按需继续说明。"
             return prefix + "基于这些已明确的信息，当前已足以先给出保守的初步建议；对尚未提及的症状，不能视为已经排除。"
         if blocking:
             return prefix + "但目前仍有关键问题未澄清，继续追问后才能给出更稳妥的建议。"
-        if high_impact:
-            return prefix + "虽然已经可以给出泛化建议，但若不先补充这些会明显影响个体化诊疗重点的信息，建议会过于笼统，因此系统选择继续追问。"
         if decision == "ask_followup":
             return prefix + "当前已有部分线索，但还不足以支撑有针对性的个体化建议，系统会先补充追问。"
         if optional:

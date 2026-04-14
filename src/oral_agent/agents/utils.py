@@ -21,6 +21,7 @@ DURATION_PATTERNS = [
 FOLLOWUP_PRIORITY_MATRIX = {
     "symptom_assessment": [
         {"dimension": "症状具体表现", "bucket": "blocking", "priority": 100, "condition": "missing_symptom"},
+        {"dimension": "基本病程或触发背景", "bucket": "blocking", "priority": 95, "condition": "missing_symptom_context"},
         {"dimension": "表现和变化趋势", "bucket": "high_impact", "priority": 90, "condition": "needs_pattern_or_manifestation_detail"},
         {"dimension": "治疗或修复背景", "bucket": "high_impact", "priority": 80, "condition": "needs_treatment_context_for_personalized_guidance"},
         {"dimension": "特殊健康背景", "bucket": "high_impact", "priority": 70, "condition": "needs_patient_context_for_personalized_guidance"},
@@ -235,6 +236,7 @@ def _build_followup_context(slots: dict[str, str], user_input: str) -> dict[str,
 def _followup_dimension_text(intent: str, dimension: str) -> str:
     mapping = {
         ("symptom_assessment", "症状具体表现"): "请说明最主要的不适是疼痛、敏感、肿胀还是出血",
+        ("symptom_assessment", "基本病程或触发背景"): "这种情况大概持续了多久，通常是在什么情况下更明显，比如进食、刷牙、冷热刺激或咬东西时",
         ("symptom_assessment", "表现和变化趋势"): "目前最明显的异常表现和变化趋势是什么，比如是否伴有出血、肿胀、渗出、疼痛加重或持续异味",
         ("symptom_assessment", "治疗或修复背景"): "近期口内有没有做过治疗，或是否有义齿、修复体等情况，这会影响护理和诊疗重点",
         ("symptom_assessment", "特殊健康背景"): "是否存在高龄、慢病、孕期或其他特殊健康情况，这会影响个体化建议",
@@ -261,6 +263,22 @@ def _followup_dimension_text(intent: str, dimension: str) -> str:
 def _rule_triggered(condition: str, slots: dict[str, str], context: dict[str, bool], user_input: str) -> bool:
     if condition == "missing_symptom":
         return not slots.get("symptom")
+    if condition == "missing_symptom_context":
+        return not any(
+            slots.get(key)
+            for key in [
+                "duration",
+                "pain_trigger",
+                "tooth_position",
+                "severity",
+                "swelling",
+                "fever",
+                "bleeding",
+                "bad_odor",
+                "post_op_context",
+                "visual_summary",
+            ]
+        )
     if condition == "needs_pattern_or_manifestation_detail":
         return (
             context["asks_for_personalized_guidance"]
@@ -354,22 +372,7 @@ def determine_sufficiency(intent: str, slots: dict[str, str], user_input: str = 
     blocking, high_impact, optional, applied_rules = prioritize_followup_gaps(intent, slots, user_input)
 
     if intent == "symptom_assessment":
-        context_count = sum(
-            1
-            for value in [
-                slots.get("duration"),
-                slots.get("pain_trigger"),
-                slots.get("tooth_position"),
-                slots.get("severity"),
-                slots.get("treatment_history"),
-                slots.get("swelling"),
-                slots.get("fever"),
-                slots.get("visual_summary"),
-                slots.get("knowledge_summary"),
-            ]
-            if value
-        )
-        sufficient = bool(slots.get("symptom") and context_count >= 1)
+        sufficient = not blocking
     elif intent == "treatment_decision":
         sufficient = True if not blocking else False
     elif intent == "post_op_guidance":

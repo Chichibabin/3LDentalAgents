@@ -183,6 +183,7 @@ def build_clinical_synthesis_prompts(
     intent: str,
     slots: dict[str, str],
     blocking_gaps: list[str],
+    high_impact_followup: list[str],
     optional_gaps: list[str],
 ) -> tuple[str, str]:
     path_guidance = {
@@ -204,7 +205,9 @@ def build_clinical_synthesis_prompts(
         - 不得把未确认事实说成确定诊断。
         - 用户未提及的阴性症状，不能写成“已排除”“无”“暂未见”。
         - 如果视觉工具已经给出图像观察结果，应在判断依据中体现“图像可见表现”，但不要把视觉工具结果绝对化。
-        - 若 optional_gaps 仍存在，可以透明说明但不能因此拒绝给出任何建议。
+        - 若 high_impact_followup 或 optional_gaps 仍存在，可以透明说明，但不要因此拒绝给出任何建议。
+        - 当 high_impact_followup 不为空时，不要把它们变成硬性追问，而要在 final_answer 结尾自然加入一句“如果愿意进一步细化建议，可以再补充……”。
+        - 补充邀请最多 1 句，最多提到 1-2 个最关键维度，避免问起来没完。
         - 必须提醒这不能替代医生面诊和检查。
         - 只输出 JSON。
         """
@@ -217,6 +220,7 @@ def build_clinical_synthesis_prompts(
         当前意图路径：{intent}
         已提取槽位：{json.dumps(slots, ensure_ascii=False)}
         blocking_gaps：{json.dumps(blocking_gaps, ensure_ascii=False)}
+        high_impact_followup：{json.dumps(high_impact_followup, ensure_ascii=False)}
         optional_gaps：{json.dumps(optional_gaps, ensure_ascii=False)}
 
         请输出 JSON：
