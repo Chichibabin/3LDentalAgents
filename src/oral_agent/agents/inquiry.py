@@ -17,15 +17,23 @@ class InquiryAgent(BaseAgent):
         self.emit("start", "正在组织下一轮追问，补齐最关键的信息。", None, callback, title="追问生成", next_action="输出追问并等待用户补充")
         conversation = conversation_text(state)
         blocking_gaps = state.get("missing_evidence", [])
+        high_impact_followup = state.get("high_impact_followup", []) if isinstance(state.get("high_impact_followup"), list) else []
         optional_gaps = state.get("optional_gaps", []) if isinstance(state.get("optional_gaps"), list) else []
         result = (
             self.use_fallback_on_error(
                 callback,
-                lambda: self._llm_result(conversation, state.get("intent", "unclear_or_non_oral"), blocking_gaps, optional_gaps, state.get("slots", {})),
-                lambda: self._heuristic_result(blocking_gaps),
+                lambda: self._llm_result(
+                    conversation,
+                    state.get("intent", "unclear_or_non_oral"),
+                    blocking_gaps,
+                    high_impact_followup,
+                    optional_gaps,
+                    state.get("slots", {}),
+                ),
+                lambda: self._heuristic_result(blocking_gaps, high_impact_followup),
             )
             if self.client
-            else self._heuristic_result(blocking_gaps)
+            else self._heuristic_result(blocking_gaps, high_impact_followup)
         )
         answer = self._normalize_follow_up_question(
             result.get("follow_up_question", "请补充更具体的口腔症状、持续时间和牙位信息。")
@@ -35,6 +43,7 @@ class InquiryAgent(BaseAgent):
             "rationale": result.get("rationale", []),
             "branch_taken": "inquiry",
             "asked_dimensions": result.get("asked_dimensions", []),
+            "followup_type": result.get("followup_type", "blocking"),
         }
         return {
             "follow_up_question": answer,
@@ -52,21 +61,49 @@ class InquiryAgent(BaseAgent):
             ),
         }
 
-    def _llm_result(self, conversation: str, intent: str, blocking_gaps: list[str], optional_gaps: list[str], slots: dict[str, str]) -> dict:
-        system_prompt, user_prompt = build_inquiry_prompts(conversation, intent, blocking_gaps, optional_gaps, slots)
+    def _llm_result(
+        self,
+        conversation: str,
+        intent: str,
+        blocking_gaps: list[str],
+        high_impact_followup: list[str],
+        optional_gaps: list[str],
+        slots: dict[str, str],
+    ) -> dict:
+        system_prompt, user_prompt = build_inquiry_prompts(
+            conversation,
+            intent,
+            blocking_gaps,
+            high_impact_followup,
+            optional_gaps,
+            slots,
+        )
         return self.client.complete_json(system_prompt, user_prompt)
 
-    def _heuristic_result(self, blocking_gaps: list[str]) -> dict:
-        if not blocking_gaps:
+    def _heuristic_result(self, blocking_gaps: list[str], high_impact_followup: list[str]) -> dict:
+        if blocking_gaps:
+            targets = blocking_gaps[:2]
+            rationale = ["先补齐会直接阻断初步判断的关键信息，避免建议失真。"]
+            followup_type = "blocking"
+        elif high_impact_followup:
+            targets = high_impact_followup[:2]
+            rationale = ["当前虽然能给出泛化建议，但这些信息会明显影响个体化护理和诊疗重点。"]
+            followup_type = "high_impact"
+        else:
             question = "如果方便，请再补充最主要的不适表现和持续时间。"
             asked_dimensions = ["主要不适", "持续时间"]
-        else:
-            question = "；".join(blocking_gaps[:2]) + "。这些信息会直接影响初步判断。"
-            asked_dimensions = blocking_gaps[:2]
+            return {
+                "follow_up_question": question,
+                "rationale": ["只补最影响判断的信息，避免无效追问。"],
+                "asked_dimensions": asked_dimensions,
+                "followup_type": "generic",
+            }
+        question = "；".join(targets) + "。这些信息会直接影响下一步建议。"
         return {
             "follow_up_question": question,
-            "rationale": ["只补最阻断判断的关键信息，避免无效追问。"],
-            "asked_dimensions": asked_dimensions,
+            "rationale": rationale,
+            "asked_dimensions": targets,
+            "followup_type": followup_type,
         }
 
     def _normalize_follow_up_question(self, question: str) -> str:

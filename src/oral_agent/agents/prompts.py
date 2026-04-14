@@ -97,13 +97,13 @@ def build_evidence_planner_prompts(conversation: str, intent: str, slots: dict[s
         当前路径重点：{path_focus}
 
         输出要求：
-        - 区分 blocking_gaps（阻断性缺口）和 optional_gaps（可选补充信息）。
-        - 只有 blocking_gaps 才会强制触发追问。
+        - 区分 blocking_gaps（阻断性缺口）、high_impact_followup（高价值追问点）和 optional_gaps（真正可选的补充信息）。
+        - blocking_gaps 和 high_impact_followup 都会触发追问；optional_gaps 才是当前可以先不问的信息。
         - 如果信息已经足以给出保守初步建议，请把 sufficiency_status 设为 sufficient。
         - 判断标准应具有泛用性，不要围绕某几个固定症状样例写死逻辑。
         - 只能基于用户已明确提供的信息做判断；未提及的症状不能写成“已排除”“无”或“未见”。
         - 若上下文已提供视觉工具观察结果，可将其作为支持证据，减少不必要的重复追问。
-        - 不要为了完美信息而把所有情况都判为证据不足。
+        - 不要为了完美信息而把所有情况都判为证据不足，但遇到高龄、义齿/修复体、复杂病史、治疗决策、术后风险这类明显依赖个体背景的问题时，应更主动地追问高价值背景。
         - 只输出 JSON。
         """
     ).strip()
@@ -123,6 +123,7 @@ def build_evidence_planner_prompts(conversation: str, intent: str, slots: dict[s
             {{"dimension": "", "importance": "", "data_type": "文本"}}
           ],
           "blocking_gaps": ["最多 2 个真正阻断判断的关键缺口"],
+          "high_impact_followup": ["最多 2 个虽然不阻断泛化建议，但会明显影响个体化建议质量的追问点"],
           "optional_gaps": ["可选补充信息"],
           "next_action": "inquiry|synthesis"
         }}
@@ -135,6 +136,7 @@ def build_inquiry_prompts(
     conversation: str,
     intent: str,
     blocking_gaps: list[str],
+    high_impact_followup: list[str],
     optional_gaps: list[str],
     slots: dict[str, str],
 ) -> tuple[str, str]:
@@ -143,7 +145,7 @@ def build_inquiry_prompts(
         你是口腔医疗多智能体系统中的 Inquiry Agent。
 
         目标：
-        - 只围绕 blocking_gaps 生成最必要的追问。
+        - 优先围绕 blocking_gaps 生成追问；若 blocking_gaps 为空，则围绕 high_impact_followup 生成最必要的追问。
         - 单轮最多问 1-2 个问题。
         - 问法必须面向普通患者，不能要求用户进行专业器械检查或医生操作。
         - 不能要求用户“指给我看”“用手指出来”“上传照片”或做当前界面不支持的交互动作。
@@ -162,6 +164,7 @@ def build_inquiry_prompts(
         当前意图路径：{intent}
         已提取槽位：{json.dumps(slots, ensure_ascii=False)}
         blocking_gaps：{json.dumps(blocking_gaps, ensure_ascii=False)}
+        high_impact_followup：{json.dumps(high_impact_followup, ensure_ascii=False)}
         optional_gaps：{json.dumps(optional_gaps, ensure_ascii=False)}
 
         请输出 JSON：

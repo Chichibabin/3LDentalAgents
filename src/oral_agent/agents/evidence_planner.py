@@ -26,22 +26,25 @@ class EvidencePlannerAgent(BaseAgent):
             else self._heuristic_result(state)
         )
         blocking = result.get("blocking_gaps", [])
+        high_impact = result.get("high_impact_followup", [])
         optional = result.get("optional_gaps", [])
         sufficiency_status = result.get("sufficiency_status", "insufficient")
-        decision = "provide_guidance" if sufficiency_status == "sufficient" and not blocking else "ask_followup"
+        decision = "provide_guidance" if sufficiency_status == "sufficient" and not blocking and not high_impact else "ask_followup"
         if state.get("intent") == "unclear_or_non_oral":
             decision = "ask_followup"
         payload = {
             "sufficiency_status": sufficiency_status,
             "blocking_gaps": blocking,
+            "high_impact_followup": high_impact,
             "optional_gaps": optional,
             "branch_taken": "synthesis" if decision == "provide_guidance" else "inquiry",
-            "reasoning_summary": self._grounded_summary(state, sufficiency_status, blocking, optional, decision),
+            "reasoning_summary": self._grounded_summary(state, sufficiency_status, blocking, high_impact, optional, decision),
         }
         readable = payload["reasoning_summary"]
         return {
             "evidence_checklist": result.get("evidence_checklist", []),
             "missing_evidence": blocking,
+            "high_impact_followup": high_impact,
             "optional_gaps": optional,
             "sufficiency_status": sufficiency_status,
             "decision": decision,
@@ -63,14 +66,19 @@ class EvidencePlannerAgent(BaseAgent):
     def _heuristic_result(self, state: ConversationState) -> dict:
         intent = state.get("intent", "unclear_or_non_oral")
         slots = state.get("slots", {})
-        sufficiency_status, blocking, optional, checklist, reasoning_summary = determine_sufficiency(intent, slots)
+        sufficiency_status, blocking, high_impact, optional, checklist, reasoning_summary = determine_sufficiency(
+            intent,
+            slots,
+            state.get("user_input", ""),
+        )
         return {
             "sufficiency_status": sufficiency_status,
             "reasoning_summary": reasoning_summary,
             "evidence_checklist": checklist,
             "blocking_gaps": blocking,
+            "high_impact_followup": high_impact,
             "optional_gaps": optional,
-            "next_action": "synthesis" if sufficiency_status == "sufficient" else "inquiry",
+            "next_action": "inquiry" if blocking or high_impact else "synthesis",
         }
 
     def _grounded_summary(
@@ -78,6 +86,7 @@ class EvidencePlannerAgent(BaseAgent):
         state: ConversationState,
         sufficiency_status: str,
         blocking: list[str],
+        high_impact: list[str],
         optional: list[str],
         decision: str,
     ) -> str:
@@ -104,6 +113,8 @@ class EvidencePlannerAgent(BaseAgent):
             return prefix + "基于这些已明确的信息，当前已足以先给出保守的初步建议；对尚未提及的症状，不能视为已经排除。"
         if blocking:
             return prefix + "但目前仍有关键问题未澄清，继续追问后才能给出更稳妥的建议。"
+        if high_impact:
+            return prefix + "虽然已经可以给出泛化建议，但若不先补充这些会明显影响个体化诊疗重点的信息，建议会过于笼统，因此系统选择继续追问。"
         if optional:
             return prefix + "当前可以先给出保守建议，后续如能补充更多细节会更有帮助。"
         return prefix + "当前已完成证据评估。"

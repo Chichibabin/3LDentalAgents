@@ -33,11 +33,52 @@ class AgentUtilitiesTestCase(unittest.TestCase):
             },
             "sufficient",
             [],
+            [],
             ["如果方便，可补充大致牙位"],
             "provide_guidance",
         )
         self.assertNotIn("已排除", summary)
         self.assertIn("不能视为已经排除", summary)
+
+    def test_grounded_summary_explains_high_impact_followup(self) -> None:
+        agent = EvidencePlannerAgent()
+        summary = agent._grounded_summary(
+            {
+                "slots": {
+                    "symptom": "炎症、异味",
+                    "duration": "",
+                    "pain_trigger": "",
+                    "tooth_position": "",
+                    "negatives": "",
+                }
+            },
+            "sufficient",
+            [],
+            ["炎症具体表现", "日常清洁习惯"],
+            [],
+            "ask_followup",
+        )
+        self.assertIn("个体化诊疗重点", summary)
+        self.assertIn("继续追问", summary)
+
+    def test_evidence_planner_promotes_high_value_context_to_followup(self) -> None:
+        agent = EvidencePlannerAgent()
+        result = agent.run(
+            {
+                "user_input": "80周岁的老人，现有固定义齿，但口腔出现炎症和异味，建议的口腔保健和诊疗重点是什么？",
+                "intent": "symptom_assessment",
+                "slots": {
+                    "symptom": "炎症、异味",
+                    "patient_profile": "高龄老人",
+                    "oral_device": "固定义齿",
+                    "bad_odor": "有异味",
+                },
+                "trace": [],
+            }
+        )
+        self.assertEqual(result["decision"], "ask_followup")
+        self.assertTrue(result["high_impact_followup"])
+        self.assertEqual(result["sufficiency_status"], "sufficient")
 
     def test_visual_tool_agent_adds_visual_summary_to_slots(self) -> None:
         class FakeTool:

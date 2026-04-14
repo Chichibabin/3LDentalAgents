@@ -130,6 +130,7 @@ class ConversationState(TypedDict, total=False):
     tool_results: list[ToolExecutionResult]
     evidence_checklist: list[EvidenceItem]
     missing_evidence: list[str]
+    high_impact_followup: list[str]
     optional_gaps: list[str]
     sufficiency_status: SufficiencyStatus
     follow_up_question: str
