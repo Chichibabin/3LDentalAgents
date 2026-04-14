@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
+from urllib.parse import quote
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, field_validator
 
 from oral_agent.config import Settings, load_settings
@@ -162,6 +163,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="conversation_not_found") from exc
 
+    @app.get("/api/conversations/{conversation_id}/export")
+    async def export_conversation(conversation_id: str, request: Request) -> Response:
+        user = _require_user(service, request)
+        try:
+            state = service.get_state(int(user["id"]), conversation_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="conversation_not_found") from exc
+
+        token = _token_from_header(request)
+        all_images: list[dict] = []
+        for turn in state.get("turns", []):
+            turn["images"] = [_serialize_image(image, request, token) for image in turn.get("images", [])]
+            all_images.extend(turn["images"])
+        state["pending_images"] = [_serialize_image(image, request, token) for image in state.get("pending_images", [])]
+        all_images.extend(state["pending_images"])
+        markdown = _render_conversation_markdown(state)
+        filename = _build_export_filename(state.get("title", "对话记录"))
+        headers = {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"}
+        return Response(content=markdown, media_type="text/markdown; charset=utf-8", headers=headers)
+
     @app.get("/api/conversations/{conversation_id}/events")
     async def events(conversation_id: str, request: Request, token: str | None = Query(default=None)) -> StreamingResponse:
         user = _require_user(service, request, token)
@@ -230,3 +251,124 @@ def _serialize_image(image: dict, request: Request, resolved_token: str = "") ->
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _build_export_filename(title: str) -> str:
+    cleaned = "".join(ch if ch.isalnum() or ch in "-_一二三四五六七八九十口腔问诊记录 " else "-" for ch in (title or "对话记录"))
+    cleaned = "-".join(cleaned.split()) or "对话记录"
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    return f"{cleaned}-{stamp}.md"
+
+
+def _render_conversation_markdown(state: dict) -> str:
+    title = state.get("title") or "未命名对话"
+    lines = [
+        f"# {title}",
+        "",
+        f"- 导出时间：{_now()}",
+        f"- 会话编号：{state.get('conversation_id', '')}",
+        "",
+    ]
+
+    last_state = state.get("last_state") or {}
+    summary_lines = _render_summary_section(last_state)
+    if summary_lines:
+        lines.extend(["## 对话摘要", "", *summary_lines, ""])
+
+    for index, turn in enumerate(state.get("turns", []), start=1):
+        lines.extend(_render_turn_section(index, turn))
+
+    return "\n".join(lines).strip() + "\n"
+
+
+def _render_summary_section(last_state: dict) -> list[str]:
+    if not last_state:
+        return []
+    rows: list[str] = []
+    if last_state.get("clinical_summary"):
+        rows.append(f"- 当前判断：{last_state['clinical_summary']}")
+    if last_state.get("care_plan"):
+        rows.append("- 当前建议：")
+        rows.extend(f"  - {item}" for item in last_state["care_plan"])
+    if last_state.get("warning_signs"):
+        rows.append("- 需要警惕的情况：")
+        rows.extend(f"  - {item}" for item in last_state["warning_signs"])
+    if last_state.get("visual_observations"):
+        rows.append("- 图片观察：")
+        for observation in last_state["visual_observations"]:
+            if observation.get("image_conclusion"):
+                rows.append(f"  - 图像结论：{observation['image_conclusion']}")
+            for sign in observation.get("visible_signs", [])[:3]:
+                rows.append(f"    - 可见征象：{sign}")
+    if last_state.get("knowledge_observations"):
+        rows.append("- 知识依据：")
+        for item in last_state["knowledge_observations"]:
+            if item.get("knowledge_summary"):
+                rows.append(f"  - {item['knowledge_summary']}")
+    return rows
+
+
+def _render_turn_section(index: int, turn: dict) -> list[str]:
+    lines = [
+        f"## 第{index}轮",
+        "",
+        "### 用户输入",
+        "",
+        turn.get("user_message", "") or "（空）",
+        "",
+    ]
+
+    if turn.get("images"):
+        lines.extend(["### 相关图片", ""])
+        for image in turn["images"]:
+            lines.append(f"- {image.get('file_name', '未命名图片')}：{image.get('url', '')}")
+        lines.append("")
+
+    if turn.get("events"):
+        lines.extend(["### 处理过程", ""])
+        for event_idx, event in enumerate(turn["events"], start=1):
+            lines.extend(_render_event_block(event_idx, event))
+        lines.append("")
+
+    lines.extend([
+        "### 最终回复",
+        "",
+        turn.get("assistant_message", "") or "（暂无最终回复）",
+        "",
+    ])
+    return lines
+
+
+def _render_event_block(index: int, event: dict) -> list[str]:
+    agent_labels = {
+        "System": "系统",
+        "Visual Tool": "视觉工具",
+        "Router Agent": "意图解析",
+        "Knowledge Tool": "知识工具",
+        "Evidence Planner Agent": "证据评估",
+        "Inquiry Agent": "追问生成",
+        "Clinical Synthesis Agent": "综合研判",
+        "Safety Guard Agent": "安全校验",
+    }
+    phase_labels = {
+        "start": "开始",
+        "update": "处理中",
+        "complete": "完成",
+        "error": "异常",
+    }
+    title = event.get("title") or agent_labels.get(event.get("agent", ""), event.get("agent", "未命名节点"))
+    lines = [
+        f"#### 步骤{index}：{agent_labels.get(event.get('agent', ''), event.get('agent', '未命名节点'))}",
+        "",
+        f"- 阶段：{phase_labels.get(event.get('phase', ''), event.get('phase', '未知'))}",
+        f"- 标题：{title}",
+    ]
+    if event.get("message"):
+        lines.append(f"- 说明：{event['message']}")
+    if event.get("next_action"):
+        lines.append(f"- 下一步：{event['next_action']}")
+    payload = event.get("payload") or {}
+    if payload:
+        lines.extend(["- 结构化输出：", "```json", json.dumps(payload, ensure_ascii=False, indent=2), "```"])
+    lines.append("")
+    return lines

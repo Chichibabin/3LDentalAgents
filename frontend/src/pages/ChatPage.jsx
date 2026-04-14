@@ -55,6 +55,8 @@ export function ChatPage({ conversation, developerMode, setDeveloperMode, user, 
           title={conversation.conversationTitle || '未选择对话'}
           summaryOpen={summaryOpen}
           onToggleSummary={() => setSummaryOpen((value) => !value)}
+          onExport={conversation.exportCurrentConversation}
+          exportDisabled={!hasActiveConversation}
         />
         <section className="chat-stage">
           <div className="chat-scroll-area">

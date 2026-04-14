@@ -98,6 +98,21 @@ export async function fetchState(token, conversationId) {
   return readJson(response, '获取会话状态失败')
 }
 
+export async function exportConversation(token, conversationId) {
+  const response = await fetch(`${API_BASE}/api/conversations/${conversationId}/export`, {
+    headers: buildHeaders(token),
+  })
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}))
+    throw new Error(payload.detail || '导出对话失败')
+  }
+  const blob = await response.blob()
+  const disposition = response.headers.get('Content-Disposition') || ''
+  const matched = disposition.match(/filename\*=UTF-8''([^;]+)/)
+  const fileName = matched ? decodeURIComponent(matched[1]) : `对话记录-${conversationId}.md`
+  return { blob, fileName }
+}
+
 export function openEventStream(token, conversationId, onEvent) {
   const eventSource = new EventSource(`${API_BASE}/api/conversations/${conversationId}/events?token=${encodeURIComponent(token)}`)
   eventSource.onmessage = (event) => onEvent(JSON.parse(event.data))

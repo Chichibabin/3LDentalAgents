@@ -1,6 +1,6 @@
 import { DeveloperModeToggle } from './DeveloperModeToggle'
 
-export function ConversationHeader({ developerMode, setDeveloperMode, title, summaryOpen, onToggleSummary }) {
+export function ConversationHeader({ developerMode, setDeveloperMode, title, summaryOpen, onToggleSummary, onExport, exportDisabled }) {
   // 限制title最大显示长度，超出省略
     const maxTitleLength = 32;
   const displayTitle = (title || '新对话').length > maxTitleLength
@@ -25,6 +25,9 @@ export function ConversationHeader({ developerMode, setDeveloperMode, title, sum
       </div>
       <div className="header-actions">
         <DeveloperModeToggle enabled={developerMode} onChange={setDeveloperMode} />
+        <button type="button" className="secondary" onClick={onExport} disabled={exportDisabled}>
+          导出完整记录
+        </button>
         <button type="button" className="secondary" onClick={onToggleSummary}>
           {summaryOpen ? '收起病情摘要' : '展开病情摘要'}
         </button>

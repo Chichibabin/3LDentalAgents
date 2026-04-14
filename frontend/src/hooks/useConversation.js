@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createConversation, deleteConversation, deleteImage, fetchState, listConversations, openEventStream, sendMessage, uploadConversationImage } from '../api/client'
+import { createConversation, deleteConversation, deleteImage, exportConversation, fetchState, listConversations, openEventStream, sendMessage, uploadConversationImage } from '../api/client'
 
 function buildTurnsFromState(state) {
   return (state.turns || []).map((turn) => ({
@@ -208,6 +208,19 @@ export function useConversation(token, enabled) {
     setTurns((prev) => prev.map((turn) => turn.turn_id === turnId ? { ...turn, collapsed: !turn.collapsed } : turn))
   }
 
+  const exportCurrentConversation = async () => {
+    if (!conversationId) return
+    const { blob, fileName } = await exportConversation(token, conversationId)
+    const url = window.URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = fileName
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    window.URL.revokeObjectURL(url)
+  }
+
   return {
     conversationId,
     conversationTitle,
@@ -225,5 +238,6 @@ export function useConversation(token, enabled) {
     uploadImages,
     removePendingImage,
     toggleTurn,
+    exportCurrentConversation,
   }
 }

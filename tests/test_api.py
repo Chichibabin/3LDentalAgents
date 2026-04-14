@@ -200,3 +200,41 @@ class ApiTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(deleted.status_code, 200)
         missing = await self.client.get(upload.json()["image"]["url"])
         self.assertEqual(missing.status_code, 404)
+
+    async def test_export_conversation_markdown_contains_turns_and_events(self) -> None:
+        headers = await self.auth_headers()
+        conversation_id = (await self.client.post("/api/conversations", headers=headers)).json()["conversation_id"]
+        storage = self.app.state.conversations.storage
+        storage.create_turn(conversation_id, "turn-export", "我牙疼", "2026-01-01T00:00:00+00:00")
+        storage.append_event(
+            conversation_id,
+            {
+                "turn_id": "turn-export",
+                "agent": "Router Agent",
+                "phase": "complete",
+                "title": "意图解析",
+                "message": "已识别为症状分诊问题。",
+                "payload": {"intent": "symptom_assessment"},
+                "next_action": "进入证据评估",
+                "timestamp": "2026-01-01T00:00:01+00:00",
+            },
+        )
+        storage.complete_turn(
+            conversation_id,
+            "turn-export",
+            "建议尽快线下检查。",
+            {"clinical_summary": "考虑牙髓相关问题。"},
+            "2026-01-01T00:00:02+00:00",
+        )
+        response = await self.client.get(f"/api/conversations/{conversation_id}/export", headers=headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/markdown", response.headers["content-type"])
+        body = response.text
+        self.assertIn("# 我牙疼", body)
+        self.assertIn("## 第1轮", body)
+        self.assertIn("### 用户输入", body)
+        self.assertIn("我牙疼", body)
+        self.assertIn("#### 步骤1：意图解析", body)
+        self.assertIn("```json", body)
+        self.assertIn("### 最终回复", body)
+        self.assertIn("建议尽快线下检查。", body)
