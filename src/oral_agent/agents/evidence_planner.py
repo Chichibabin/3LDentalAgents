@@ -46,6 +46,7 @@ class EvidencePlannerAgent(BaseAgent):
             "evidence_checklist": result.get("evidence_checklist", []),
             "missing_evidence": blocking,
             "high_impact_followup": high_impact,
+            "selected_followup_dimensions": result.get("selected_followup_dimensions", []),
             "optional_gaps": optional,
             "sufficiency_status": sufficiency_status,
             "decision": decision,
@@ -67,10 +68,11 @@ class EvidencePlannerAgent(BaseAgent):
     def _heuristic_result(self, state: ConversationState) -> dict:
         intent = state.get("intent", "unclear_or_non_oral")
         slots = state.get("slots", {})
-        sufficiency_status, blocking, high_impact, optional, checklist, reasoning_summary = determine_sufficiency(
+        sufficiency_status, blocking, high_impact, optional, selected_dimensions, checklist, reasoning_summary = determine_sufficiency(
             intent,
             slots,
             state.get("user_input", ""),
+            state.get("followup_history", []),
         )
         return {
             "sufficiency_status": sufficiency_status,
@@ -78,6 +80,7 @@ class EvidencePlannerAgent(BaseAgent):
             "evidence_checklist": checklist,
             "blocking_gaps": blocking,
             "high_impact_followup": high_impact,
+            "selected_followup_dimensions": selected_dimensions,
             "optional_gaps": optional,
             "next_action": "inquiry" if blocking or high_impact else "synthesis",
         }

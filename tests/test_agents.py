@@ -96,6 +96,21 @@ class AgentUtilitiesTestCase(unittest.TestCase):
         self.assertIn("最明显的异常表现和变化趋势", high_impact[0])
         self.assertTrue(optional)
 
+    def test_followup_priority_matrix_skips_already_invited_soft_followup_dimensions(self) -> None:
+        blocking, high_impact, optional, _ = prioritize_followup_gaps(
+            "symptom_assessment",
+            {
+                "symptom": "炎症、异味",
+                "oral_device": "固定义齿",
+                "patient_profile": "高龄老人",
+                "bad_odor": "有异味",
+            },
+            "80周岁的老人，现有固定义齿，但口腔出现炎症和异味，建议的口腔保健和诊疗重点是什么？",
+            followup_history=["表现和变化趋势", "治疗或修复背景"],
+        )
+        self.assertEqual(blocking, [])
+        self.assertEqual(high_impact, [])
+
     def test_visual_tool_agent_adds_visual_summary_to_slots(self) -> None:
         class FakeTool:
             def analyze_dental_image(self, image):

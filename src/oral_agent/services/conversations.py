@@ -173,6 +173,7 @@ class ConversationService:
                 current_images,
                 state.get("visual_observations", []),
                 state.get("knowledge_observations", []),
+                state.get("last_state", {}).get("followup_history", []),
                 self.settings,
                 callback,
             )

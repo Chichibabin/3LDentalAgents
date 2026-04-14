@@ -131,6 +131,8 @@ class ConversationState(TypedDict, total=False):
     evidence_checklist: list[EvidenceItem]
     missing_evidence: list[str]
     high_impact_followup: list[str]
+    selected_followup_dimensions: list[str]
+    followup_history: list[str]
     optional_gaps: list[str]
     sufficiency_status: SufficiencyStatus
     follow_up_question: str

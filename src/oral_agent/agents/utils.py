@@ -318,13 +318,21 @@ def _rule_triggered(condition: str, slots: dict[str, str], context: dict[str, bo
     return False
 
 
-def prioritize_followup_gaps(intent: str, slots: dict[str, str], user_input: str) -> tuple[list[str], list[str], list[str], list[dict[str, str | int]]]:
+def prioritize_followup_gaps(
+    intent: str,
+    slots: dict[str, str],
+    user_input: str,
+    followup_history: list[str] | None = None,
+) -> tuple[list[str], list[str], list[str], list[dict[str, str | int]]]:
     context = _build_followup_context(slots, user_input)
     rules = FOLLOWUP_PRIORITY_MATRIX.get(intent, [])
+    followup_history = followup_history or []
     buckets = {"blocking": [], "high_impact": [], "optional": []}
     applied_rules: list[dict[str, str | int]] = []
     for rule in sorted(rules, key=lambda item: item["priority"], reverse=True):
         if _rule_triggered(rule["condition"], slots, context, user_input):
+            if rule["bucket"] != "blocking" and rule["dimension"] in followup_history:
+                continue
             text = _followup_dimension_text(intent, rule["dimension"])
             buckets[rule["bucket"]].append(text)
             applied_rules.append(
@@ -342,7 +350,12 @@ def prioritize_followup_gaps(intent: str, slots: dict[str, str], user_input: str
     )
 
 
-def determine_sufficiency(intent: str, slots: dict[str, str], user_input: str = "") -> tuple[str, list[str], list[str], list[str], list[dict[str, str]], str]:
+def determine_sufficiency(
+    intent: str,
+    slots: dict[str, str],
+    user_input: str = "",
+    followup_history: list[str] | None = None,
+) -> tuple[str, list[str], list[str], list[str], list[str], list[dict[str, str]], str]:
     checklist_map = {
         "symptom_assessment": [
             {"dimension": "主要不适", "importance": "判断病变类型的基础", "data_type": "文本"},
@@ -369,7 +382,8 @@ def determine_sufficiency(intent: str, slots: dict[str, str], user_input: str = 
             {"dimension": "是否属于口腔问题", "importance": "确定是否进入口腔问诊流程", "data_type": "文本"},
         ],
     }
-    blocking, high_impact, optional, applied_rules = prioritize_followup_gaps(intent, slots, user_input)
+    blocking, high_impact, optional, applied_rules = prioritize_followup_gaps(intent, slots, user_input, followup_history)
+    selected_followup_dimensions = [rule["dimension"] for rule in applied_rules if rule["bucket"] in {"blocking", "high_impact"}]
 
     if intent == "symptom_assessment":
         sufficient = not blocking
@@ -384,7 +398,15 @@ def determine_sufficiency(intent: str, slots: dict[str, str], user_input: str = 
 
     sufficiency_status = "sufficient" if sufficient else "insufficient"
     reasoning_summary = "当前关键信息已足以给出保守初步建议。" if sufficient else "当前仍有阻断性信息缺口，需要继续澄清。"
-    return sufficiency_status, blocking[:2], high_impact[:2], optional[:3], checklist_map[intent], reasoning_summary
+    return (
+        sufficiency_status,
+        blocking[:2],
+        high_impact[:2],
+        optional[:3],
+        selected_followup_dimensions[:3],
+        checklist_map[intent],
+        reasoning_summary,
+    )
 
 
 def should_trigger_knowledge_tool(user_input: str, intent: str) -> tuple[bool, str]:

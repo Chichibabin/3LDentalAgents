@@ -55,6 +55,7 @@ class ClinicalSynthesisAgent(BaseAgent):
             "care_plan": care_plan,
             "warning_signs": warning_signs,
             "final_answer": final_answer,
+            "followup_history": list(dict.fromkeys([*state.get("followup_history", []), *state.get("selected_followup_dimensions", [])])),
             "trace": self.append_event(
                 state,
                 "complete",
@@ -138,4 +139,5 @@ class ClinicalSynthesisAgent(BaseAgent):
             "care_plan": care_plan[:4],
             "warning_signs": ["面部肿胀明显", "张口受限", "发热", "疼痛迅速加重", "术后异味或持续渗血"],
             "final_answer": final_answer,
+            "followup_history": list(dict.fromkeys([*state.get("followup_history", []), *state.get("selected_followup_dimensions", [])])),
         }

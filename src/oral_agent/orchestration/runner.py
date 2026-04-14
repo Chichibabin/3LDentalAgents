@@ -15,6 +15,7 @@ def run_turn(
     current_images: list[ImageResource] | None = None,
     prior_visual_observations: list[dict] | None = None,
     prior_knowledge_observations: list[dict] | None = None,
+    prior_followup_history: list[str] | None = None,
     settings: Settings | None = None,
     event_callback: EventCallback | None = None,
 ) -> ConversationState:
@@ -42,6 +43,7 @@ def run_turn(
         "current_images": current_images or [],
         "visual_observations": prior_visual_observations or [],
         "knowledge_observations": prior_knowledge_observations or [],
+        "followup_history": prior_followup_history or [],
         "tool_results": [],
         "trace": [],
     }

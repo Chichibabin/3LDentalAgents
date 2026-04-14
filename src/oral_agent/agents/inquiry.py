@@ -50,6 +50,7 @@ class InquiryAgent(BaseAgent):
             "rationale": result.get("rationale", []),
             "final_answer": answer,
             "stop_reason": "awaiting_more_information",
+            "followup_history": list(dict.fromkeys([*state.get("followup_history", []), *result.get("asked_dimensions", [])])),
             "trace": self.append_event(
                 state,
                 "complete",
