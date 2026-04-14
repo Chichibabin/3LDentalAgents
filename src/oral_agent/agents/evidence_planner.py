@@ -115,6 +115,8 @@ class EvidencePlannerAgent(BaseAgent):
             return prefix + "但目前仍有关键问题未澄清，继续追问后才能给出更稳妥的建议。"
         if high_impact:
             return prefix + "虽然已经可以给出泛化建议，但若不先补充这些会明显影响个体化诊疗重点的信息，建议会过于笼统，因此系统选择继续追问。"
+        if decision == "ask_followup":
+            return prefix + "当前已有部分线索，但还不足以支撑有针对性的个体化建议，系统会先补充追问。"
         if optional:
             return prefix + "当前可以先给出保守建议，后续如能补充更多细节会更有帮助。"
         return prefix + "当前已完成证据评估。"

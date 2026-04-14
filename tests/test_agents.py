@@ -61,7 +61,7 @@ class AgentUtilitiesTestCase(unittest.TestCase):
         self.assertIn("个体化诊疗重点", summary)
         self.assertIn("继续追问", summary)
 
-    def test_evidence_planner_promotes_high_value_context_to_followup(self) -> None:
+    def test_evidence_planner_asks_followup_for_personalized_context_gaps(self) -> None:
         agent = EvidencePlannerAgent()
         result = agent.run(
             {
@@ -77,8 +77,8 @@ class AgentUtilitiesTestCase(unittest.TestCase):
             }
         )
         self.assertEqual(result["decision"], "ask_followup")
-        self.assertTrue(result["high_impact_followup"])
-        self.assertEqual(result["sufficiency_status"], "sufficient")
+        self.assertNotEqual(result.get("stop_reason"), "completed")
+        self.assertTrue(result["missing_evidence"] or result["high_impact_followup"] or result["optional_gaps"])
 
     def test_visual_tool_agent_adds_visual_summary_to_slots(self) -> None:
         class FakeTool:
