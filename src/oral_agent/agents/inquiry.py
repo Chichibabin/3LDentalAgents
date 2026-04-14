@@ -53,7 +53,7 @@ class InquiryAgent(BaseAgent):
             "trace": self.append_event(
                 state,
                 "complete",
-                "已生成一轮更聚焦的追问，用于补足阻断性信息缺口。",
+                "已生成一轮更聚焦的追问，用于补足当前最关键的信息缺口。",
                 payload,
                 callback,
                 title="追问已生成",

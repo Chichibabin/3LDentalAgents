@@ -18,6 +18,39 @@ DURATION_PATTERNS = [
     r"几天",
 ]
 
+FOLLOWUP_PRIORITY_MATRIX = {
+    "symptom_assessment": [
+        {"dimension": "症状具体表现", "bucket": "blocking", "priority": 100, "condition": "missing_symptom"},
+        {"dimension": "表现和变化趋势", "bucket": "high_impact", "priority": 90, "condition": "needs_pattern_or_manifestation_detail"},
+        {"dimension": "治疗或修复背景", "bucket": "high_impact", "priority": 80, "condition": "needs_treatment_context_for_personalized_guidance"},
+        {"dimension": "特殊健康背景", "bucket": "high_impact", "priority": 70, "condition": "needs_patient_context_for_personalized_guidance"},
+        {"dimension": "持续时间", "bucket": "optional", "priority": 50, "condition": "missing_duration"},
+        {"dimension": "诱发场景", "bucket": "optional", "priority": 40, "condition": "missing_trigger"},
+        {"dimension": "大致牙位", "bucket": "optional", "priority": 30, "condition": "missing_position"},
+    ],
+    "treatment_decision": [
+        {"dimension": "治疗问题与现有依据", "bucket": "blocking", "priority": 100, "condition": "missing_treatment_decision_core"},
+        {"dimension": "症状负担", "bucket": "high_impact", "priority": 90, "condition": "missing_symptom_burden"},
+        {"dimension": "检查或拍片依据", "bucket": "high_impact", "priority": 85, "condition": "missing_exam_basis"},
+        {"dimension": "特殊健康背景", "bucket": "optional", "priority": 40, "condition": "needs_patient_context_for_personalized_guidance"},
+        {"dimension": "患牙位置", "bucket": "optional", "priority": 30, "condition": "missing_position"},
+    ],
+    "post_op_guidance": [
+        {"dimension": "术后时间与治疗类型", "bucket": "blocking", "priority": 100, "condition": "missing_post_op_context"},
+        {"dimension": "当前主要表现", "bucket": "blocking", "priority": 95, "condition": "missing_post_op_manifestation"},
+        {"dimension": "恢复趋势", "bucket": "high_impact", "priority": 85, "condition": "missing_recovery_trend"},
+    ],
+    "prevention_or_sensitivity": [
+        {"dimension": "主要不适或触发场景", "bucket": "blocking", "priority": 100, "condition": "missing_prevention_core"},
+        {"dimension": "症状模式", "bucket": "blocking", "priority": 90, "condition": "missing_prevention_pattern"},
+        {"dimension": "修复体或特殊清洁需求", "bucket": "high_impact", "priority": 80, "condition": "needs_device_context_for_personalized_guidance"},
+        {"dimension": "是否局限于某颗牙", "bucket": "optional", "priority": 30, "condition": "missing_position"},
+    ],
+    "unclear_or_non_oral": [
+        {"dimension": "是否属于口腔问题", "bucket": "blocking", "priority": 100, "condition": "always_for_unclear"},
+    ],
+}
+
 
 def conversation_text(state: ConversationState) -> str:
     messages = state.get("conversation_history", [])
@@ -178,6 +211,119 @@ def intent_from_text(user_input: str, slots: dict[str, str | list[str]]) -> tupl
     return "symptom_assessment", "主要是在描述症状并寻求原因或分诊建议。"
 
 
+def _build_followup_context(slots: dict[str, str], user_input: str) -> dict[str, bool]:
+    asks_for_personalized_guidance = any(
+        keyword in user_input for keyword in ["建议", "重点", "怎么办", "怎么护理", "如何处理", "诊疗重点", "保健", "治疗重点"]
+    )
+    patient_context = bool(slots.get("patient_profile"))
+    treatment_context = bool(slots.get("treatment_history") or slots.get("oral_device") or slots.get("post_op_context"))
+    risk_signal_context = bool(any(slots.get(key) for key in ["swelling", "fever", "bleeding", "bad_odor"]))
+    multiple_symptoms = "、" in slots.get("symptom", "")
+    symptom_pattern_context = bool(any(slots.get(key) for key in ["duration", "pain_trigger", "tooth_position"]))
+    manifestation_detail_count = sum(1 for key in ["severity", "swelling", "fever", "bleeding", "bad_odor"] if slots.get(key))
+    return {
+        "asks_for_personalized_guidance": asks_for_personalized_guidance,
+        "patient_context": patient_context,
+        "treatment_context": treatment_context,
+        "risk_signal_context": risk_signal_context,
+        "multiple_symptoms": multiple_symptoms,
+        "symptom_pattern_context": symptom_pattern_context,
+        "has_manifestation_details": manifestation_detail_count >= 2,
+    }
+
+
+def _followup_dimension_text(intent: str, dimension: str) -> str:
+    mapping = {
+        ("symptom_assessment", "症状具体表现"): "请说明最主要的不适是疼痛、敏感、肿胀还是出血",
+        ("symptom_assessment", "表现和变化趋势"): "目前最明显的异常表现和变化趋势是什么，比如是否伴有出血、肿胀、渗出、疼痛加重或持续异味",
+        ("symptom_assessment", "治疗或修复背景"): "近期口内有没有做过治疗，或是否有义齿、修复体等情况，这会影响护理和诊疗重点",
+        ("symptom_assessment", "特殊健康背景"): "是否存在高龄、慢病、孕期或其他特殊健康情况，这会影响个体化建议",
+        ("symptom_assessment", "持续时间"): "可以补充这种不适持续了多久",
+        ("symptom_assessment", "诱发场景"): "可以补充什么情况下更明显，比如进食、刷牙、冷热刺激或咬东西时",
+        ("symptom_assessment", "大致牙位"): "如果方便，请补充大致牙位",
+        ("treatment_decision", "治疗问题与现有依据"): "请说明医生建议的治疗是什么，以及你目前有哪些症状、检查结果或医生解释",
+        ("treatment_decision", "症状负担"): "目前最影响你的症状是什么，比如疼痛强度、持续时间或是否影响进食和休息",
+        ("treatment_decision", "检查或拍片依据"): "如果有检查结果、拍片结论或医生给出的判断依据，补充后会更利于评估治疗必要性",
+        ("treatment_decision", "特殊健康背景"): "如果存在高龄、慢病、孕期等特殊情况，也可以补充给医生评估治疗风险",
+        ("treatment_decision", "患牙位置"): "如果知道患牙位置，也可以补充",
+        ("post_op_guidance", "术后时间与治疗类型"): "请说明是做了哪种治疗，以及现在是术后第几天",
+        ("post_op_guidance", "当前主要表现"): "请说明现在最主要的表现，比如疼痛、红肿、异味、渗血或发热",
+        ("post_op_guidance", "恢复趋势"): "目前恢复是在慢慢好转，还是红肿、疼痛、异味或渗血在加重",
+        ("prevention_or_sensitivity", "主要不适或触发场景"): "请说明你最主要的不适，或是什么情况下最容易出现问题",
+        ("prevention_or_sensitivity", "症状模式"): "请补充这种情况通常在什么场景下出现，以及会持续多久或有多明显",
+        ("prevention_or_sensitivity", "修复体或特殊清洁需求"): "目前口内是否有义齿、修复体或特殊清洁需求，这会影响护理建议",
+        ("prevention_or_sensitivity", "是否局限于某颗牙"): "如果能分清是某一颗牙还是一片区域，会更有帮助",
+        ("unclear_or_non_oral", "是否属于口腔问题"): "请先说明是否是牙齿、牙龈或术后恢复方面的问题",
+    }
+    return mapping[(intent, dimension)]
+
+
+def _rule_triggered(condition: str, slots: dict[str, str], context: dict[str, bool], user_input: str) -> bool:
+    if condition == "missing_symptom":
+        return not slots.get("symptom")
+    if condition == "needs_pattern_or_manifestation_detail":
+        return (
+            context["asks_for_personalized_guidance"]
+            and (context["patient_context"] or context["treatment_context"] or context["risk_signal_context"] or context["multiple_symptoms"])
+            and (not context["symptom_pattern_context"] or not context["has_manifestation_details"])
+        )
+    if condition == "needs_treatment_context_for_personalized_guidance":
+        return context["asks_for_personalized_guidance"] and not context["treatment_context"]
+    if condition == "needs_patient_context_for_personalized_guidance":
+        return context["asks_for_personalized_guidance"] and not context["patient_context"]
+    if condition == "missing_duration":
+        return not slots.get("duration")
+    if condition == "missing_trigger":
+        return not slots.get("pain_trigger")
+    if condition in {"missing_position", "患牙位置"}:
+        return not slots.get("tooth_position")
+    if condition == "missing_treatment_decision_core":
+        return not (slots.get("treatment_history") or slots.get("symptom") or slots.get("post_op_context"))
+    if condition == "missing_symptom_burden":
+        return not any(slots.get(key) for key in ["severity", "duration", "pain_trigger"])
+    if condition == "missing_exam_basis":
+        return not any(keyword in user_input for keyword in ["片", "检查", "医生说", "影像"])
+    if condition == "missing_post_op_context":
+        return not slots.get("post_op_context")
+    if condition == "missing_post_op_manifestation":
+        return not slots.get("symptom") and not any(slots.get(key) for key in ["swelling", "fever", "bleeding", "bad_odor", "visual_summary"])
+    if condition == "missing_recovery_trend":
+        return not any(slots.get(key) for key in ["fever", "bad_odor", "bleeding", "severity"])
+    if condition == "missing_prevention_core":
+        return not (slots.get("symptom") or slots.get("pain_trigger") or slots.get("visual_summary"))
+    if condition == "missing_prevention_pattern":
+        return not (slots.get("pain_trigger") or slots.get("duration") or slots.get("severity") or slots.get("visual_summary"))
+    if condition == "needs_device_context_for_personalized_guidance":
+        return context["asks_for_personalized_guidance"] and (context["treatment_context"] or context["patient_context"]) and not slots.get("treatment_history")
+    if condition == "always_for_unclear":
+        return True
+    return False
+
+
+def prioritize_followup_gaps(intent: str, slots: dict[str, str], user_input: str) -> tuple[list[str], list[str], list[str], list[dict[str, str | int]]]:
+    context = _build_followup_context(slots, user_input)
+    rules = FOLLOWUP_PRIORITY_MATRIX.get(intent, [])
+    buckets = {"blocking": [], "high_impact": [], "optional": []}
+    applied_rules: list[dict[str, str | int]] = []
+    for rule in sorted(rules, key=lambda item: item["priority"], reverse=True):
+        if _rule_triggered(rule["condition"], slots, context, user_input):
+            text = _followup_dimension_text(intent, rule["dimension"])
+            buckets[rule["bucket"]].append(text)
+            applied_rules.append(
+                {
+                    "dimension": rule["dimension"],
+                    "bucket": rule["bucket"],
+                    "priority": rule["priority"],
+                }
+            )
+    return (
+        unique_list(buckets["blocking"])[:2],
+        unique_list(buckets["high_impact"])[:2],
+        unique_list(buckets["optional"])[:3],
+        applied_rules,
+    )
+
+
 def determine_sufficiency(intent: str, slots: dict[str, str], user_input: str = "") -> tuple[str, list[str], list[str], list[str], list[dict[str, str]], str]:
     checklist_map = {
         "symptom_assessment": [
@@ -205,59 +351,9 @@ def determine_sufficiency(intent: str, slots: dict[str, str], user_input: str = 
             {"dimension": "是否属于口腔问题", "importance": "确定是否进入口腔问诊流程", "data_type": "文本"},
         ],
     }
-    blocking: list[str] = []
-    high_impact: list[str] = []
-    optional: list[str] = []
-    asks_for_personalized_guidance = any(keyword in user_input for keyword in ["建议", "重点", "怎么办", "怎么护理", "如何处理", "诊疗重点", "保健", "治疗重点"])
-    patient_context = bool(slots.get("patient_profile"))
-    treatment_context = bool(slots.get("treatment_history") or slots.get("oral_device") or slots.get("post_op_context"))
-    risk_signal_context = bool(any(slots.get(key) for key in ["swelling", "fever", "bleeding", "bad_odor"]))
-    multiple_symptoms = "、" in slots.get("symptom", "")
-    vulnerable_context = patient_context or treatment_context
-    symptom_pattern_context = bool(any(slots.get(key) for key in ["duration", "pain_trigger", "tooth_position"]))
-    manifestation_detail_count = sum(1 for key in ["severity", "swelling", "fever", "bleeding", "bad_odor"] if slots.get(key))
-
-    def _support_domain_count(keys: list[str]) -> int:
-        return sum(1 for key in keys if slots.get(key))
-
-    def _needs_more_personalization(min_domains: int = 2) -> bool:
-        support_domains = _support_domain_count(
-            [
-                "duration",
-                "pain_trigger",
-                "tooth_position",
-                "severity",
-                "swelling",
-                "fever",
-                "bleeding",
-                "bad_odor",
-                "treatment_history",
-                "post_op_context",
-                "oral_device",
-                "patient_profile",
-                "visual_summary",
-                "knowledge_summary",
-            ]
-        )
-        personalized_risk = patient_context or treatment_context or risk_signal_context or multiple_symptoms
-        return asks_for_personalized_guidance and personalized_risk and support_domains < min_domains
-
-    def _needs_more_personalized_context() -> bool:
-        if not asks_for_personalized_guidance:
-            return False
-        if not (patient_context or treatment_context or risk_signal_context or multiple_symptoms):
-            return False
-        return manifestation_detail_count < 2 or not symptom_pattern_context
+    blocking, high_impact, optional, applied_rules = prioritize_followup_gaps(intent, slots, user_input)
 
     if intent == "symptom_assessment":
-        if not slots.get("symptom"):
-            blocking.append("请说明最主要的不适是疼痛、敏感、肿胀还是出血")
-        if not slots.get("duration"):
-            optional.append("可以补充这种不适持续了多久")
-        if not slots.get("pain_trigger"):
-            optional.append("可以补充什么情况下更明显，比如进食、刷牙、冷热刺激或咬东西时")
-        if not slots.get("tooth_position"):
-            optional.append("如果方便，请补充大致牙位")
         context_count = sum(
             1
             for value in [
@@ -274,48 +370,13 @@ def determine_sufficiency(intent: str, slots: dict[str, str], user_input: str = 
             if value
         )
         sufficient = bool(slots.get("symptom") and context_count >= 1)
-        if sufficient and (_needs_more_personalization() or _needs_more_personalized_context()):
-            if manifestation_detail_count < 2 or not symptom_pattern_context:
-                high_impact.append("目前最明显的异常表现和变化趋势是什么，比如是否伴有出血、肿胀、渗出、疼痛加重或持续异味")
-            if treatment_context and not slots.get("treatment_history"):
-                high_impact.append("近期有没有做过修复、调整或清洁处理，这会影响护理重点和就诊建议")
-            elif not treatment_context:
-                high_impact.append("近期口内有没有做过治疗，或是否有义齿、修复体等情况，这会影响护理和诊疗重点")
-            if not patient_context:
-                high_impact.append("是否存在高龄、慢病、孕期或其他特殊健康情况，这会影响个体化建议")
     elif intent == "treatment_decision":
-        if not (slots.get("treatment_history") or slots.get("symptom") or slots.get("post_op_context")):
-            blocking.append("请说明医生建议的治疗是什么，以及你目前有哪些症状、检查结果或医生解释")
         sufficient = True if not blocking else False
-        if not slots.get("tooth_position"):
-            optional.append("如果知道患牙位置，也可以补充")
-        if sufficient:
-            if not any(slots.get(key) for key in ["severity", "duration", "pain_trigger"]):
-                high_impact.append("目前最影响你的症状是什么，比如疼痛强度、持续时间或是否影响进食和休息")
-            if not any(keyword in user_input for keyword in ["片", "检查", "医生说", "影像"]):
-                high_impact.append("如果有检查结果、拍片结论或医生给出的判断依据，补充后会更利于评估治疗必要性")
-            if asks_for_personalized_guidance and not patient_context:
-                optional.append("如果存在高龄、慢病、孕期等特殊情况，也可以补充给医生评估治疗风险")
     elif intent == "post_op_guidance":
-        if not slots.get("post_op_context"):
-            blocking.append("请说明是做了哪种治疗，以及现在是术后第几天")
-        if not slots.get("symptom") and not any(slots.get(key) for key in ["swelling", "fever", "bleeding", "bad_odor", "visual_summary"]):
-            blocking.append("请说明现在最主要的表现，比如疼痛、红肿、异味、渗血或发热")
         sufficient = not blocking
-        if sufficient and not any(slots.get(key) for key in ["fever", "bad_odor", "bleeding", "severity"]):
-            high_impact.append("目前恢复是在慢慢好转，还是红肿、疼痛、异味或渗血在加重")
     elif intent == "prevention_or_sensitivity":
-        if not (slots.get("symptom") or slots.get("pain_trigger") or slots.get("visual_summary")):
-            blocking.append("请说明你最主要的不适，或是什么情况下最容易出现问题")
-        if not (slots.get("pain_trigger") or slots.get("duration") or slots.get("severity") or slots.get("visual_summary")):
-            blocking.append("请补充这种情况通常在什么场景下出现，以及会持续多久或有多明显")
         sufficient = not blocking
-        if not slots.get("tooth_position"):
-            optional.append("如果能分清是某一颗牙还是一片区域，会更有帮助")
-        if sufficient and asks_for_personalized_guidance and (treatment_context or patient_context) and not slots.get("treatment_history"):
-            high_impact.append("目前口内是否有义齿、修复体或特殊清洁需求，这会影响护理建议")
     else:
-        blocking.append("请先说明是否是牙齿、牙龈或术后恢复方面的问题")
         sufficient = False
 
     sufficiency_status = "sufficient" if sufficient else "insufficient"

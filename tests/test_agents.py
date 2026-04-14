@@ -6,7 +6,7 @@ from oral_agent.agents.evidence_planner import EvidencePlannerAgent
 from oral_agent.agents.inquiry import InquiryAgent
 from oral_agent.agents.knowledge_tool import KnowledgeToolAgent
 from oral_agent.agents.router import RouterAgent
-from oral_agent.agents.utils import sanitize_user_facing_text
+from oral_agent.agents.utils import prioritize_followup_gaps, sanitize_user_facing_text
 from oral_agent.agents.visual_tool import VisualToolAgent
 
 
@@ -79,6 +79,22 @@ class AgentUtilitiesTestCase(unittest.TestCase):
         self.assertEqual(result["decision"], "ask_followup")
         self.assertNotEqual(result.get("stop_reason"), "completed")
         self.assertTrue(result["missing_evidence"] or result["high_impact_followup"] or result["optional_gaps"])
+
+    def test_followup_priority_matrix_prefers_high_value_personalized_questions(self) -> None:
+        blocking, high_impact, optional, _ = prioritize_followup_gaps(
+            "symptom_assessment",
+            {
+                "symptom": "炎症、异味",
+                "oral_device": "固定义齿",
+                "patient_profile": "高龄老人",
+                "bad_odor": "有异味",
+            },
+            "80周岁的老人，现有固定义齿，但口腔出现炎症和异味，建议的口腔保健和诊疗重点是什么？",
+        )
+        self.assertEqual(blocking, [])
+        self.assertTrue(high_impact)
+        self.assertIn("最明显的异常表现和变化趋势", high_impact[0])
+        self.assertTrue(optional)
 
     def test_visual_tool_agent_adds_visual_summary_to_slots(self) -> None:
         class FakeTool:
