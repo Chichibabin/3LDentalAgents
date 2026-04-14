@@ -16,15 +16,19 @@ class EvidencePlannerAgent(BaseAgent):
     def run(self, state: ConversationState, callback: EventCallback | None = None) -> ConversationState:
         self.emit("start", "正在检查当前信息是否足够支撑初步判断。", None, callback, title="证据评估", next_action="区分阻断性缺口与可选补充信息")
         conversation = conversation_text(state)
+        heuristic_baseline = self._heuristic_result(state)
         result = (
             self.use_fallback_on_error(
                 callback,
                 lambda: self._llm_result(conversation, state.get("intent", "unclear_or_non_oral"), state.get("slots", {})),
-                lambda: self._heuristic_result(state),
+                lambda: heuristic_baseline,
             )
             if self.client
-            else self._heuristic_result(state)
+            else heuristic_baseline
         )
+        result.setdefault("selected_followup_dimensions", heuristic_baseline.get("selected_followup_dimensions", []))
+        if not result.get("blocking_gaps") and not heuristic_baseline.get("high_impact_followup"):
+            result["high_impact_followup"] = []
         blocking = result.get("blocking_gaps", [])
         high_impact = result.get("high_impact_followup", [])
         optional = result.get("optional_gaps", [])
