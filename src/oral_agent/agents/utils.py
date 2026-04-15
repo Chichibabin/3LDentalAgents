@@ -402,8 +402,15 @@ def determine_sufficiency(
             {"dimension": "是否属于口腔问题", "importance": "确定是否进入口腔问诊流程", "data_type": "文本"},
         ],
     }
+    followup_history = followup_history or []
     blocking, high_impact, optional, applied_rules = prioritize_followup_gaps(intent, slots, user_input, followup_history)
     selected_followup_dimensions = [rule["dimension"] for rule in applied_rules if rule["bucket"] in {"blocking", "high_impact"}]
+
+    # 如果已经完成过至少一轮非阻断性的补充询问，后续优先收敛到给建议，
+    # 避免围绕新的高价值细节继续开启第二轮、第三轮软追问。
+    if not blocking and followup_history:
+        high_impact = []
+        selected_followup_dimensions = [rule["dimension"] for rule in applied_rules if rule["bucket"] == "blocking"]
 
     if intent == "symptom_assessment":
         sufficient = not blocking
@@ -418,6 +425,8 @@ def determine_sufficiency(
 
     sufficiency_status = "sufficient" if sufficient else "insufficient"
     reasoning_summary = "当前关键信息已足以给出保守初步建议。" if sufficient else "当前仍有阻断性信息缺口，需要继续澄清。"
+    if sufficient and followup_history and not blocking:
+        reasoning_summary = "在前一轮补充后，当前信息已足以先给出保守建议，后续不再继续展开新的非阻断性追问。"
     return (
         sufficiency_status,
         blocking[:2],

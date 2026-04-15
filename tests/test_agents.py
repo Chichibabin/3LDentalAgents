@@ -6,7 +6,7 @@ from oral_agent.agents.evidence_planner import EvidencePlannerAgent
 from oral_agent.agents.inquiry import InquiryAgent
 from oral_agent.agents.knowledge_tool import KnowledgeToolAgent
 from oral_agent.agents.router import RouterAgent
-from oral_agent.agents.utils import prioritize_followup_gaps, sanitize_user_facing_text
+from oral_agent.agents.utils import determine_sufficiency, prioritize_followup_gaps, sanitize_user_facing_text
 from oral_agent.agents.visual_tool import VisualToolAgent
 
 
@@ -120,6 +120,25 @@ class AgentUtilitiesTestCase(unittest.TestCase):
         )
         self.assertEqual(blocking, [])
         self.assertEqual(high_impact, [])
+
+    def test_determine_sufficiency_stops_second_round_soft_followup(self) -> None:
+        sufficiency_status, blocking, high_impact, optional, selected, checklist, reasoning = determine_sufficiency(
+            "symptom_assessment",
+            {
+                "symptom": "炎症、异味",
+                "patient_profile": "高龄老人",
+                "oral_device": "固定义齿",
+                "bad_odor": "有异味",
+                "duration": "两周",
+                "bleeding": "有出血",
+            },
+            "80周岁的老人，现有固定义齿，但口腔出现炎症和异味，建议的口腔保健和诊疗重点是什么？",
+            followup_history=["表现和变化趋势"],
+        )
+        self.assertEqual(sufficiency_status, "sufficient")
+        self.assertEqual(blocking, [])
+        self.assertEqual(high_impact, [])
+        self.assertIn("不再继续展开新的非阻断性追问", reasoning)
 
     def test_visual_tool_agent_adds_visual_summary_to_slots(self) -> None:
         class FakeTool:
