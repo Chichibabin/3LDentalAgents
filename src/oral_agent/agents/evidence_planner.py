@@ -77,6 +77,7 @@ class EvidencePlannerAgent(BaseAgent):
             slots,
             state.get("user_input", ""),
             state.get("followup_history", []),
+            state.get("subject_followup_prompt", ""),
         )
         return {
             "sufficiency_status": sufficiency_status,

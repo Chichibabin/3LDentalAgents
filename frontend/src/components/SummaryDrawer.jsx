@@ -168,6 +168,7 @@ export function SummaryDrawer({ summary, open }) {
             <p className="eyebrow">病情摘要</p>
             <h2 className="summary-title">当前整理结果</h2>
             <div className="summary-chip-grid">
+              <SummaryChip label="咨询对象" value={summary.subject_label || '临时咨询对象'} tone="blue" />
               <SummaryChip label="问诊类型" value={displayIntent(summary.intent)} tone="blue" />
               <SummaryChip label="当前状态" value={displayDecision(summary.decision)} tone="slate" />
               <SummaryChip label="风险等级" value={displayRisk(summary.risk_level)} tone="amber" />
@@ -175,7 +176,7 @@ export function SummaryDrawer({ summary, open }) {
           </div>
           <div className="summary-scroll">
             <SummaryTextCard title="当前判断" content={summary.clinical_summary} />
-            <SummaryTextCard title="长期记录" content={summary.long_term_memory?.summary} tone="default" />
+            <SummaryTextCard title="该对象长期记录" content={summary.long_term_memory?.summary} tone="default" />
             <SummaryListCard title="还需要补充" items={summary.missing_evidence} />
             {visualObservations.map((item, index) => (
               <VisualObservationCard

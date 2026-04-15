@@ -4,6 +4,7 @@ import json
 import sqlite3
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from oral_agent.state import TraceEvent, TurnRecord
 
@@ -47,9 +48,27 @@ class Storage:
                     updated_at TEXT NOT NULL,
                     FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
                 );
+                CREATE TABLE IF NOT EXISTS subjects (
+                    subject_id TEXT PRIMARY KEY,
+                    user_id INTEGER NOT NULL,
+                    label TEXT NOT NULL,
+                    kind TEXT NOT NULL DEFAULT 'temporary',
+                    confidence TEXT NOT NULL DEFAULT 'low',
+                    is_temporary INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+                );
+                CREATE TABLE IF NOT EXISTS subject_memory (
+                    subject_id TEXT PRIMARY KEY,
+                    memory_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(subject_id) REFERENCES subjects(subject_id) ON DELETE CASCADE
+                );
                 CREATE TABLE IF NOT EXISTS conversations (
                     id TEXT PRIMARY KEY,
                     user_id INTEGER NOT NULL,
+                    subject_id TEXT,
                     title TEXT NOT NULL,
                     slots_json TEXT NOT NULL,
                     last_state_json TEXT NOT NULL,
@@ -102,6 +121,53 @@ class Storage:
                 );
                 """
             )
+            self._ensure_column(connection, "conversations", "subject_id", "TEXT")
+            self._migrate_subjects(connection)
+
+    def _ensure_column(self, connection: sqlite3.Connection, table_name: str, column_name: str, column_type: str) -> None:
+        columns = {row["name"] for row in connection.execute(f"PRAGMA table_info({table_name})").fetchall()}
+        if column_name not in columns:
+            connection.execute(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_type}")
+
+    def _migrate_subjects(self, connection: sqlite3.Connection) -> None:
+        conversation_rows = connection.execute(
+            "SELECT id, user_id, created_at, updated_at FROM conversations WHERE subject_id IS NULL OR subject_id = ''"
+        ).fetchall()
+        for row in conversation_rows:
+            subject_id = str(uuid4())
+            created_at = row["created_at"] or row["updated_at"]
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO subjects (subject_id, user_id, label, kind, confidence, is_temporary, created_at, updated_at)
+                VALUES (?, ?, ?, 'temporary', 'low', 1, ?, ?)
+                """,
+                (subject_id, row["user_id"], "临时咨询对象", created_at, row["updated_at"] or created_at),
+            )
+            connection.execute("UPDATE conversations SET subject_id = ? WHERE id = ?", (subject_id, row["id"]))
+
+        legacy_rows = connection.execute("SELECT user_id, memory_json, updated_at FROM user_memory").fetchall()
+        for row in legacy_rows:
+            existing = connection.execute(
+                "SELECT subject_id FROM subjects WHERE user_id = ? AND label = ? LIMIT 1",
+                (row["user_id"], "既有长期记录"),
+            ).fetchone()
+            subject_id = existing["subject_id"] if existing else str(uuid4())
+            if existing is None:
+                connection.execute(
+                    """
+                    INSERT INTO subjects (subject_id, user_id, label, kind, confidence, is_temporary, created_at, updated_at)
+                    VALUES (?, ?, ?, 'imported', 'low', 0, ?, ?)
+                    """,
+                    (subject_id, row["user_id"], "既有长期记录", row["updated_at"], row["updated_at"]),
+                )
+            connection.execute(
+                """
+                INSERT INTO subject_memory (subject_id, memory_json, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(subject_id) DO NOTHING
+                """,
+                (subject_id, row["memory_json"], row["updated_at"]),
+            )
 
     def create_user(self, username: str, password_hash: str, created_at: str) -> int:
         try:
@@ -142,14 +208,34 @@ class Storage:
             ).fetchone()
         return dict(row) if row else None
 
-    def create_conversation(self, conversation_id: str, user_id: int, title: str, created_at: str) -> None:
+    def create_subject(
+        self,
+        user_id: int,
+        label: str,
+        kind: str,
+        confidence: str,
+        is_temporary: bool,
+        created_at: str,
+    ) -> str:
+        subject_id = str(uuid4())
         with self._connect() as connection:
             connection.execute(
                 """
-                INSERT INTO conversations (id, user_id, title, slots_json, last_state_json, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO subjects (subject_id, user_id, label, kind, confidence, is_temporary, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (conversation_id, user_id, title, "{}", "{}", created_at, created_at),
+                (subject_id, user_id, label, kind, confidence, 1 if is_temporary else 0, created_at, created_at),
+            )
+        return subject_id
+
+    def create_conversation(self, conversation_id: str, user_id: int, subject_id: str, title: str, created_at: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO conversations (id, user_id, subject_id, title, slots_json, last_state_json, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (conversation_id, user_id, subject_id, title, "{}", "{}", created_at, created_at),
             )
 
     def user_owns_conversation(self, user_id: int, conversation_id: str) -> bool:
@@ -173,12 +259,14 @@ class Storage:
             rows = connection.execute(
                 """
                 SELECT conversations.id, conversations.title, conversations.updated_at,
+                       subjects.label AS subject_label,
                        COALESCE((
                            SELECT content FROM messages
                            WHERE messages.conversation_id = conversations.id
                            ORDER BY id DESC LIMIT 1
                        ), '') AS last_preview
                 FROM conversations
+                LEFT JOIN subjects ON subjects.subject_id = conversations.subject_id
                 WHERE user_id = ?
                 ORDER BY updated_at DESC, created_at DESC
                 """,
@@ -189,7 +277,13 @@ class Storage:
     def get_conversation_state(self, user_id: int, conversation_id: str) -> dict[str, Any]:
         with self._connect() as connection:
             conversation = connection.execute(
-                "SELECT * FROM conversations WHERE id = ? AND user_id = ?",
+                """
+                SELECT conversations.*, subjects.label AS subject_label, subjects.kind AS subject_kind,
+                       subjects.confidence AS subject_confidence, subjects.is_temporary AS subject_is_temporary
+                FROM conversations
+                LEFT JOIN subjects ON subjects.subject_id = conversations.subject_id
+                WHERE conversations.id = ? AND conversations.user_id = ?
+                """,
                 (conversation_id, user_id),
             ).fetchone()
             if conversation is None:
@@ -214,6 +308,17 @@ class Storage:
                 ORDER BY uploaded_at ASC
                 """,
                 (conversation_id,),
+            ).fetchall()
+            subjects = connection.execute(
+                """
+                SELECT subjects.subject_id, subjects.label, subjects.kind, subjects.confidence, subjects.is_temporary,
+                       COALESCE(subject_memory.memory_json, '{}') AS memory_json
+                FROM subjects
+                LEFT JOIN subject_memory ON subject_memory.subject_id = subjects.subject_id
+                WHERE subjects.user_id = ?
+                ORDER BY subjects.updated_at DESC, subjects.created_at DESC
+                """,
+                (user_id,),
             ).fetchall()
 
         event_map: dict[str, list[TraceEvent]] = {}
@@ -273,30 +378,101 @@ class Storage:
             "turns": serialized_turns,
             "pending_images": pending_images,
             "visual_observations": visual_observations,
-            "long_term_memory": self.get_user_memory(user_id),
+            "subject_id": conversation["subject_id"],
+            "subject_label": conversation["subject_label"] or "临时咨询对象",
+            "subject_confidence": conversation["subject_confidence"] or "low",
+            "subjects": [
+                {
+                    "subject_id": row["subject_id"],
+                    "label": row["label"],
+                    "kind": row["kind"],
+                    "confidence": row["confidence"],
+                    "is_temporary": bool(row["is_temporary"]),
+                    "summary": (json.loads(row["memory_json"] or "{}") or {}).get("summary", ""),
+                }
+                for row in subjects
+            ],
+            "long_term_memory": self.get_subject_memory(conversation["subject_id"]),
         }
 
-    def get_user_memory(self, user_id: int) -> dict[str, Any]:
+    def get_subject(self, user_id: int, subject_id: str) -> dict[str, Any] | None:
         with self._connect() as connection:
             row = connection.execute(
-                "SELECT memory_json FROM user_memory WHERE user_id = ?",
+                """
+                SELECT subject_id, label, kind, confidence, is_temporary, created_at, updated_at
+                FROM subjects
+                WHERE user_id = ? AND subject_id = ?
+                """,
+                (user_id, subject_id),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def list_subjects(self, user_id: int) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT subjects.subject_id, subjects.label, subjects.kind, subjects.confidence, subjects.is_temporary,
+                       COALESCE(subject_memory.memory_json, '{}') AS memory_json
+                FROM subjects
+                LEFT JOIN subject_memory ON subject_memory.subject_id = subjects.subject_id
+                WHERE subjects.user_id = ?
+                ORDER BY subjects.updated_at DESC, subjects.created_at DESC
+                """,
                 (user_id,),
+            ).fetchall()
+        return [
+            {
+                "subject_id": row["subject_id"],
+                "label": row["label"],
+                "kind": row["kind"],
+                "confidence": row["confidence"],
+                "is_temporary": bool(row["is_temporary"]),
+                "summary": (json.loads(row["memory_json"] or "{}") or {}).get("summary", ""),
+            }
+            for row in rows
+        ]
+
+    def update_subject(self, user_id: int, subject_id: str, *, label: str, kind: str, confidence: str, is_temporary: bool) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE subjects
+                SET label = ?, kind = ?, confidence = ?, is_temporary = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE user_id = ? AND subject_id = ?
+                """,
+                (label, kind, confidence, 1 if is_temporary else 0, user_id, subject_id),
+            )
+
+    def assign_conversation_subject(self, user_id: int, conversation_id: str, subject_id: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                "UPDATE conversations SET subject_id = ? WHERE id = ? AND user_id = ?",
+                (subject_id, conversation_id, user_id),
+            )
+
+    def get_subject_memory(self, subject_id: str | None) -> dict[str, Any]:
+        if not subject_id:
+            return {}
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT memory_json FROM subject_memory WHERE subject_id = ?",
+                (subject_id,),
             ).fetchone()
         if row is None:
             return {}
         return json.loads(row["memory_json"] or "{}")
 
-    def upsert_user_memory(self, user_id: int, memory: dict[str, Any], updated_at: str) -> None:
+    def upsert_subject_memory(self, subject_id: str, memory: dict[str, Any], updated_at: str) -> None:
         with self._connect() as connection:
             connection.execute(
                 """
-                INSERT INTO user_memory (user_id, memory_json, updated_at)
+                INSERT INTO subject_memory (subject_id, memory_json, updated_at)
                 VALUES (?, ?, ?)
-                ON CONFLICT(user_id) DO UPDATE SET
+                ON CONFLICT(subject_id) DO UPDATE SET
                     memory_json = excluded.memory_json,
                     updated_at = excluded.updated_at
                 """,
-                (user_id, json.dumps(memory, ensure_ascii=False), updated_at),
+                (subject_id, json.dumps(memory, ensure_ascii=False), updated_at),
             )
 
     def create_turn(self, conversation_id: str, turn_id: str, user_message: str, created_at: str) -> None:

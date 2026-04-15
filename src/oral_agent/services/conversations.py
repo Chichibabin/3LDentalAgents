@@ -8,7 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from oral_agent.config import Settings
-from oral_agent.memory import update_long_term_memory
+from oral_agent.memory import resolve_subject_binding, update_long_term_memory
 from oral_agent.orchestration.runner import run_turn
 from oral_agent.state import ImageResource, TraceEvent
 from oral_agent.storage import Storage
@@ -34,7 +34,8 @@ class ConversationService:
     def create_conversation(self, user_id: int) -> dict[str, str]:
         conversation_id = str(uuid4())
         now = _now()
-        self.storage.create_conversation(conversation_id, user_id, "新对话", now)
+        subject_id = self.storage.create_subject(user_id, "临时咨询对象", "temporary", "low", True, now)
+        self.storage.create_conversation(conversation_id, user_id, subject_id, "新对话", now)
         return {"conversation_id": conversation_id}
 
     def delete_conversation(self, user_id: int, conversation_id: str) -> bool:
@@ -55,6 +56,27 @@ class ConversationService:
         state = self.storage.get_conversation_state(user_id, conversation_id)
         state["processing"] = self._runtime(conversation_id).processing if conversation_id in self.runtime else False
         return state
+
+    def update_conversation_subject(
+        self,
+        user_id: int,
+        conversation_id: str,
+        *,
+        subject_id: str | None = None,
+        label: str | None = None,
+    ) -> dict[str, str]:
+        state = self.storage.get_conversation_state(user_id, conversation_id)
+        if subject_id:
+            subject = self.storage.get_subject(user_id, subject_id)
+            if subject is None:
+                raise KeyError(subject_id)
+            self.storage.assign_conversation_subject(user_id, conversation_id, subject_id)
+            return {"subject_id": subject["subject_id"], "subject_label": subject["label"]}
+        created_at = _now()
+        new_label = (label or "新的咨询对象").strip() or "新的咨询对象"
+        new_subject_id = self.storage.create_subject(user_id, new_label, "manual", "high", False, created_at)
+        self.storage.assign_conversation_subject(user_id, conversation_id, new_subject_id)
+        return {"subject_id": new_subject_id, "subject_label": new_label}
 
     async def add_subscriber(self, user_id: int, conversation_id: str) -> asyncio.Queue:
         if not self.storage.user_owns_conversation(user_id, conversation_id):
@@ -152,6 +174,29 @@ class ConversationService:
 
         try:
             state = self.storage.get_conversation_state(user_id, conversation_id)
+            subject_resolution = resolve_subject_binding(
+                message,
+                {
+                    "subject_id": state.get("subject_id", ""),
+                    "label": state.get("subject_label", ""),
+                    "confidence": state.get("subject_confidence", "low"),
+                },
+                state.get("subjects", []),
+            )
+            current_subject_id = state.get("subject_id", "")
+            if subject_resolution["action"] == "bind_existing" and subject_resolution.get("subject_id"):
+                current_subject_id = subject_resolution["subject_id"]
+                self.storage.assign_conversation_subject(user_id, conversation_id, current_subject_id)
+            elif current_subject_id and subject_resolution["action"] == "update_current":
+                self.storage.update_subject(
+                    user_id,
+                    current_subject_id,
+                    label=subject_resolution["label"],
+                    kind=subject_resolution["kind"],
+                    confidence=subject_resolution["confidence"],
+                    is_temporary=subject_resolution["kind"] == "temporary",
+                )
+            state = self.storage.get_conversation_state(user_id, conversation_id)
             history = state.get("messages", [])
             if history and history[-1].get("role") == "user" and history[-1].get("content") == message:
                 history = history[:-1]
@@ -176,17 +221,31 @@ class ConversationService:
                 state.get("knowledge_observations", []),
                 state.get("last_state", {}).get("followup_history", []),
                 state.get("long_term_memory", {}),
+                {
+                    "subject_id": state.get("subject_id", ""),
+                    "subject_label": state.get("subject_label", ""),
+                    "subject_confidence": state.get("subject_confidence", "low"),
+                    "subject_followup_prompt": subject_resolution.get("subject_followup_prompt", ""),
+                },
                 self.settings,
                 callback,
             )
             for observation in result.get("visual_observations", []):
                 if observation.get("image_id") in image_ids:
                     self.storage.update_image_analysis(observation["image_id"], observation)
-            updated_memory = update_long_term_memory(state.get("long_term_memory", {}), result)
+            updated_memory = update_long_term_memory(
+                state.get("long_term_memory", {}),
+                result,
+                subject_label=state.get("subject_label", ""),
+            )
             result["long_term_memory"] = updated_memory
+            result["subject_id"] = state.get("subject_id", "")
+            result["subject_label"] = state.get("subject_label", "")
+            result["subject_confidence"] = state.get("subject_confidence", "low")
             assistant_message = result.get("final_answer", "")
             self.storage.complete_turn(conversation_id, turn_id, assistant_message, result, _now())
-            self.storage.upsert_user_memory(user_id, updated_memory, _now())
+            if state.get("subject_id"):
+                self.storage.upsert_subject_memory(state["subject_id"], updated_memory, _now())
             branch_taken = "inquiry" if result.get("stop_reason") == "awaiting_more_information" else "synthesis"
             outcome = "followup" if branch_taken == "inquiry" else "final_guidance"
             self.broadcast(

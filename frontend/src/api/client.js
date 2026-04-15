@@ -113,6 +113,15 @@ export async function exportConversation(token, conversationId) {
   return { blob, fileName }
 }
 
+export async function updateConversationSubject(token, conversationId, payload) {
+  const response = await fetch(`${API_BASE}/api/conversations/${conversationId}/subject`, {
+    method: 'PATCH',
+    headers: buildHeaders(token, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  })
+  return readJson(response, '更新咨询对象失败')
+}
+
 export function openEventStream(token, conversationId, onEvent) {
   const eventSource = new EventSource(`${API_BASE}/api/conversations/${conversationId}/events?token=${encodeURIComponent(token)}`)
   eventSource.onmessage = (event) => onEvent(JSON.parse(event.data))

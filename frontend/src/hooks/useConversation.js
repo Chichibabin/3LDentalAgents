@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createConversation, deleteConversation, deleteImage, exportConversation, fetchState, listConversations, openEventStream, sendMessage, uploadConversationImage } from '../api/client'
+import { createConversation, deleteConversation, deleteImage, exportConversation, fetchState, listConversations, openEventStream, sendMessage, updateConversationSubject, uploadConversationImage } from '../api/client'
 
 function buildTurnsFromState(state) {
   return (state.turns || []).map((turn) => ({
@@ -19,6 +19,7 @@ export function useConversation(token, enabled) {
   const [turns, setTurns] = useState([])
   const [pendingImages, setPendingImages] = useState([])
   const [summary, setSummary] = useState({})
+  const [subject, setSubject] = useState({ subject_id: '', subject_label: '临时咨询对象', subject_confidence: 'low', subjects: [] })
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState('')
   const [scrollTargetTurnId, setScrollTargetTurnId] = useState('')
@@ -76,6 +77,12 @@ export function useConversation(token, enabled) {
         setProcessing(false)
         const latest = await fetchState(token, id)
         setSummary(latest.last_state || {})
+        setSubject({
+          subject_id: latest.subject_id || '',
+          subject_label: latest.subject_label || '临时咨询对象',
+          subject_confidence: latest.subject_confidence || 'low',
+          subjects: latest.subjects || [],
+        })
         setConversationTitle(latest.title || '新对话')
         setTurns(buildTurnsFromState(latest))
         setPendingImages(latest.pending_images || [])
@@ -99,6 +106,12 @@ export function useConversation(token, enabled) {
     const latest = await fetchState(token, id)
     setConversationTitle(latest.title || '新对话')
     setSummary(latest.last_state || {})
+    setSubject({
+      subject_id: latest.subject_id || '',
+      subject_label: latest.subject_label || '临时咨询对象',
+      subject_confidence: latest.subject_confidence || 'low',
+      subjects: latest.subjects || [],
+    })
     setTurns(buildTurnsFromState(latest))
     setPendingImages(latest.pending_images || [])
     setProcessing(Boolean(latest.processing))
@@ -142,6 +155,7 @@ export function useConversation(token, enabled) {
           setTurns([])
           setPendingImages([])
           setSummary({})
+          setSubject({ subject_id: '', subject_label: '临时咨询对象', subject_confidence: 'low', subjects: [] })
         }
       } catch (err) {
         setError(err.message)
@@ -160,6 +174,12 @@ export function useConversation(token, enabled) {
       const latest = await fetchState(token, conversationId)
       setConversationTitle(latest.title || conversationTitle)
       setSummary(latest.last_state || {})
+      setSubject({
+        subject_id: latest.subject_id || '',
+        subject_label: latest.subject_label || '临时咨询对象',
+        subject_confidence: latest.subject_confidence || 'low',
+        subjects: latest.subjects || [],
+      })
       setTurns(buildTurnsFromState(latest))
       setPendingImages(latest.pending_images || [])
       setScrollTargetTurnId((latest.turns || []).at(-1)?.turn_id || '')
@@ -182,9 +202,38 @@ export function useConversation(token, enabled) {
         setTurns([])
         setPendingImages([])
         setSummary({})
+        setSubject({ subject_id: '', subject_label: '临时咨询对象', subject_confidence: 'low', subjects: [] })
         setProcessing(false)
       }
     }
+  }
+
+  const changeSubject = async (nextSubjectId) => {
+    if (!conversationId || !nextSubjectId) return
+    await updateConversationSubject(token, conversationId, { subject_id: nextSubjectId })
+    const latest = await fetchState(token, conversationId)
+    setSummary(latest.last_state || {})
+    setSubject({
+      subject_id: latest.subject_id || '',
+      subject_label: latest.subject_label || '临时咨询对象',
+      subject_confidence: latest.subject_confidence || 'low',
+      subjects: latest.subjects || [],
+    })
+  }
+
+  const createSubject = async () => {
+    if (!conversationId) return
+    const label = window.prompt('请输入当前咨询对象标签，例如：本人、父亲、孩子、朋友')?.trim()
+    if (!label) return
+    await updateConversationSubject(token, conversationId, { label })
+    const latest = await fetchState(token, conversationId)
+    setSummary(latest.last_state || {})
+    setSubject({
+      subject_id: latest.subject_id || '',
+      subject_label: latest.subject_label || '临时咨询对象',
+      subject_confidence: latest.subject_confidence || 'low',
+      subjects: latest.subjects || [],
+    })
   }
 
   const uploadImages = async (files) => {
@@ -228,6 +277,7 @@ export function useConversation(token, enabled) {
     turns,
     pendingImages,
     summary,
+    subject,
     processing,
     error,
     scrollTargetTurnId,
@@ -237,6 +287,8 @@ export function useConversation(token, enabled) {
     submit,
     uploadImages,
     removePendingImage,
+    changeSubject,
+    createSubject,
     toggleTurn,
     exportCurrentConversation,
   }

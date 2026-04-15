@@ -33,6 +33,11 @@ class CredentialsRequest(BaseModel):
         return value
 
 
+class SubjectUpdateRequest(BaseModel):
+    subject_id: str | None = None
+    label: str | None = None
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     app_settings = settings or load_settings()
     service = ConversationService(app_settings)
@@ -96,6 +101,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="conversation_not_found")
         return {"status": "deleted"}
 
+    @app.patch("/api/conversations/{conversation_id}/subject")
+    async def update_conversation_subject(conversation_id: str, payload: SubjectUpdateRequest, request: Request) -> dict:
+        user = _require_user(service, request)
+        if not payload.subject_id and not payload.label:
+            raise HTTPException(status_code=400, detail="missing_subject_target")
+        try:
+            return service.update_conversation_subject(
+                int(user["id"]),
+                conversation_id,
+                subject_id=payload.subject_id,
+                label=payload.label,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="subject_not_found") from exc
+
     @app.post("/api/conversations/{conversation_id}/messages")
     async def send_message(conversation_id: str, payload: MessageRequest, request: Request) -> dict:
         user = _require_user(service, request)
@@ -149,6 +169,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             image_map = {image["image_id"]: image for image in all_images}
             if "last_state" in state and isinstance(state["last_state"], dict):
                 state["last_state"]["long_term_memory"] = state.get("long_term_memory", {})
+                state["last_state"]["subject_id"] = state.get("subject_id", "")
+                state["last_state"]["subject_label"] = state.get("subject_label", "")
+                state["last_state"]["subject_confidence"] = state.get("subject_confidence", "low")
                 explicit_refs = [
                     _serialize_image(image, request, token)
                     for image in state["last_state"].get("image_references", [])
@@ -268,6 +291,7 @@ def _render_conversation_markdown(state: dict) -> str:
         "",
         f"- 导出时间：{_now()}",
         f"- 会话编号：{state.get('conversation_id', '')}",
+        f"- 当前咨询对象：{state.get('subject_label', '未明确')}",
         "",
     ]
 
@@ -288,6 +312,8 @@ def _render_summary_section(last_state: dict) -> list[str]:
     rows: list[str] = []
     if last_state.get("clinical_summary"):
         rows.append(f"- 当前判断：{last_state['clinical_summary']}")
+    if last_state.get("subject_label"):
+        rows.append(f"- 当前咨询对象：{last_state['subject_label']}")
     if last_state.get("care_plan"):
         rows.append("- 当前建议：")
         rows.extend(f"  - {item}" for item in last_state["care_plan"])

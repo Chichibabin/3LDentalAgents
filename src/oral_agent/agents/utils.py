@@ -56,6 +56,8 @@ FOLLOWUP_PRIORITY_MATRIX = {
 def conversation_text(state: ConversationState) -> str:
     messages = state.get("conversation_history", [])
     lines = []
+    if state.get("subject_label"):
+        lines.append(f"当前咨询对象: {state.get('subject_label', '')}")
     long_term_memory = state.get("long_term_memory", {}) or {}
     if long_term_memory.get("summary"):
         lines.append(f"长程记忆: {long_term_memory.get('summary', '')}")
@@ -378,6 +380,7 @@ def determine_sufficiency(
     slots: dict[str, str],
     user_input: str = "",
     followup_history: list[str] | None = None,
+    subject_followup_prompt: str = "",
 ) -> tuple[str, list[str], list[str], list[str], list[str], list[dict[str, str]], str]:
     checklist_map = {
         "symptom_assessment": [
@@ -408,6 +411,10 @@ def determine_sufficiency(
     followup_history = followup_history or []
     blocking, high_impact, optional, applied_rules = prioritize_followup_gaps(intent, slots, user_input, followup_history)
     selected_followup_dimensions = [rule["dimension"] for rule in applied_rules if rule["bucket"] in {"blocking", "high_impact"}]
+
+    if subject_followup_prompt and not blocking and not followup_history:
+        high_impact = unique_list([subject_followup_prompt, *high_impact])[:2]
+        selected_followup_dimensions = unique_list(["咨询对象确认", *selected_followup_dimensions])[:3]
 
     # 如果已经完成过至少一轮非阻断性的补充询问，后续优先收敛到给建议，
     # 避免围绕新的高价值细节继续开启第二轮、第三轮软追问。

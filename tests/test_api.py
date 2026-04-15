@@ -57,6 +57,8 @@ class ApiTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state_response.status_code, 200)
         self.assertEqual(state_response.json()["conversation_id"], conversation_id)
         self.assertIn("turns", state_response.json())
+        self.assertEqual(state_response.json()["subject_label"], "临时咨询对象")
+        self.assertTrue(state_response.json()["subject_id"])
 
     async def test_delete_conversation(self) -> None:
         headers = await self.auth_headers()
@@ -203,18 +205,19 @@ class ApiTestCase(unittest.IsolatedAsyncioTestCase):
 
     async def test_state_includes_long_term_memory(self) -> None:
         headers = await self.auth_headers()
-        me = await self.client.get("/api/auth/me", headers=headers)
-        user_id = int(me.json()["user"]["id"])
         conversation_id = (await self.client.post("/api/conversations", headers=headers)).json()["conversation_id"]
-        self.app.state.conversations.storage.upsert_user_memory(
-            user_id,
+        initial = await self.client.get(f"/api/conversations/{conversation_id}/state", headers=headers)
+        subject_id = initial.json()["subject_id"]
+        self.app.state.conversations.storage.upsert_subject_memory(
+            subject_id,
             {
+                "subject_label": "父亲",
                 "patient_profile": "高龄老人",
                 "oral_devices": ["固定义齿"],
                 "treatment_backgrounds": ["补牙后"],
                 "recurring_concerns": ["右下后牙疼痛"],
                 "risk_notes": [],
-                "summary": "患者背景：高龄老人；口内装置/修复背景：固定义齿",
+                "summary": "咨询对象：父亲；患者背景：高龄老人；口内装置/修复背景：固定义齿",
             },
             "2026-01-01T00:00:00+00:00",
         )
@@ -223,6 +226,20 @@ class ApiTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state.json()["long_term_memory"]["patient_profile"], "高龄老人")
         self.assertIn("固定义齿", state.json()["long_term_memory"]["summary"])
         self.assertEqual(state.json()["last_state"]["long_term_memory"]["patient_profile"], "高龄老人")
+
+    async def test_update_conversation_subject(self) -> None:
+        headers = await self.auth_headers()
+        conversation_id = (await self.client.post("/api/conversations", headers=headers)).json()["conversation_id"]
+        created = await self.client.patch(
+            f"/api/conversations/{conversation_id}/subject",
+            headers=headers,
+            json={"label": "父亲"},
+        )
+        self.assertEqual(created.status_code, 200)
+        state = await self.client.get(f"/api/conversations/{conversation_id}/state", headers=headers)
+        self.assertEqual(state.status_code, 200)
+        self.assertEqual(state.json()["subject_label"], "父亲")
+        self.assertEqual(state.json()["last_state"]["subject_label"], "父亲")
 
     async def test_export_conversation_markdown_contains_turns_and_events(self) -> None:
         headers = await self.auth_headers()

@@ -113,11 +113,21 @@ class TurnRecord(TypedDict, total=False):
 
 
 class LongTermMemory(TypedDict, total=False):
+    subject_label: str
     patient_profile: str
     oral_devices: list[str]
     treatment_backgrounds: list[str]
     recurring_concerns: list[str]
     risk_notes: list[str]
+    summary: str
+
+
+class SubjectRecord(TypedDict, total=False):
+    subject_id: str
+    label: str
+    kind: str
+    confidence: str
+    is_temporary: bool
     summary: str
 
 
@@ -137,6 +147,11 @@ class ConversationState(TypedDict, total=False):
     knowledge_summary: str
     knowledge_evidence: dict[str, Any]
     long_term_memory: LongTermMemory
+    subject_id: str
+    subject_label: str
+    subject_confidence: str
+    subject_followup_prompt: str
+    subjects: list[SubjectRecord]
     tool_results: list[ToolExecutionResult]
     evidence_checklist: list[EvidenceItem]
     missing_evidence: list[str]
