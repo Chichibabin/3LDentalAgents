@@ -205,3 +205,9 @@ class AgentUtilitiesTestCase(unittest.TestCase):
         self.assertNotIn("*温馨提示", sanitized)
         self.assertIn("关于手术大小", sanitized)
         self.assertIn("• 注意事项", sanitized)
+
+    def test_user_facing_text_does_not_directly_attribute_inferred_slots_to_user(self) -> None:
+        text = "您提到增生覆盖了原有缺损处，因此需要进一步检查。"
+        sanitized = sanitize_user_facing_text(text)
+        self.assertNotIn("您提到", sanitized)
+        self.assertIn("根据目前提供的信息", sanitized)

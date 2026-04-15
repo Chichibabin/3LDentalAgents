@@ -100,7 +100,27 @@ def sanitize_user_facing_text(text: str) -> str:
     text = re.sub(r"[ \t]+\n", "\n", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     text = re.sub(r"(?<!\*)\*(?!\*)", "", text)
+    text = normalize_inferred_attribution(text)
     return text.strip()
+
+
+def normalize_inferred_attribution(text: str) -> str:
+    replacements = [
+        (r"根据您提到的", "根据目前整理的信息"),
+        (r"根据你提到的", "根据目前整理的信息"),
+        (r"您提到的", "目前整理出的"),
+        (r"你提到的", "目前整理出的"),
+        (r"您提到", "根据目前提供的信息"),
+        (r"你提到", "根据目前提供的信息"),
+        (r"您说的", "目前提到的"),
+        (r"你说的", "目前提到的"),
+        (r"您描述的", "根据目前提供的信息"),
+        (r"你描述的", "根据目前提供的信息"),
+    ]
+    for pattern, replacement in replacements:
+        text = re.sub(pattern, replacement, text)
+    text = re.sub(r"(根据目前提供的信息)[，,]?(.*?)(这个|该|这一|这种)(情况|问题)", r"\1，\2\3\4", text)
+    return text
 
 
 def sanitize_text_list(items: list[str], limit: int | None = None) -> list[str]:

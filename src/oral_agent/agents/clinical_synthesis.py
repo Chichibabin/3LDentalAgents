@@ -94,11 +94,11 @@ class ClinicalSynthesisAgent(BaseAgent):
         uncertainty_note = "当前建议基于文字描述给出，仍需结合线下检查确认。"
         rationale: list[str] = []
         if slots.get("symptom"):
-            rationale.append(f"你提到的主要问题是{slots['symptom']}。")
+            rationale.append(f"目前整理出的主要问题是{slots['symptom']}。")
         if slots.get("duration"):
-            rationale.append(f"不适已持续{slots['duration']}。")
+            rationale.append(f"结合现有信息，不适已持续{slots['duration']}。")
         if slots.get("pain_trigger"):
-            rationale.append(f"与{slots['pain_trigger']}有关，这对判断病因很关键。")
+            rationale.append(f"现有线索提示其与{slots['pain_trigger']}有关，这对判断病因很关键。")
         if slots.get("knowledge_summary"):
             rationale.append(f"专科知识检索提示：{slots['knowledge_summary']}")
         care_plan = ["近期尽量减少刺激患处的冷、热、酸、甜或咬合负担。"]
