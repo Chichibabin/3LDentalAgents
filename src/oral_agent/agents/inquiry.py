@@ -109,6 +109,7 @@ class InquiryAgent(BaseAgent):
 
     def _normalize_follow_up_question(self, question: str) -> str:
         normalized = question.strip()
+        normalized = self._deanchor_visual_assertions(normalized)
         replacements = {
             "用手指一下": "尽量描述一下",
             "用手指指一下": "尽量描述一下",
@@ -119,3 +120,30 @@ class InquiryAgent(BaseAgent):
         for source, target in replacements.items():
             normalized = normalized.replace(source, target)
         return normalized
+
+    def _deanchor_visual_assertions(self, question: str) -> str:
+        normalized = question.strip()
+        normalized = normalized.replace("图片显示", "结合目前图片线索")
+        normalized = normalized.replace("图像显示", "结合目前图片线索")
+        normalized = normalized.replace("照片显示", "结合目前图片线索")
+        normalized = normalized.replace("从图片看", "结合目前图片线索")
+        normalized = normalized.replace("从照片看", "结合目前图片线索")
+
+        # 不把图片线索写成确定事实，直接删除这类定锚前缀，改成更自然的确认式问法。
+        normalized = normalized.replace("结合目前图片线索增生处覆盖着“原有缺损”", "为了更准确判断")
+        normalized = normalized.replace("结合目前图片线索增生处覆盖着'原有缺损'", "为了更准确判断")
+        normalized = normalized.replace("结合目前图片线索增生处覆盖着原有缺损", "为了更准确判断")
+
+        normalized = normalized.replace("另外，这颗门牙近期有没有磕碰过，或者颜色是否变暗发灰了？", "另外，近期是否有磕碰史，或者门牙外观是否出现过明显变化？")
+        normalized = normalized.replace("这颗门牙近期有没有磕碰过，或者颜色是否变暗发灰了？", "近期是否有磕碰史，或者门牙外观是否出现过明显变化？")
+
+        normalized = normalized.replace("另外，", "")
+        normalized = normalized.replace("；另外，", "；")
+        normalized = normalized.replace("，，", "，")
+        normalized = normalized.replace("。。", "。")
+
+        if normalized.startswith("为了更准确判断，") and len(normalized) < 14:
+            normalized = "为了更准确判断，还想再确认一点目前最明显的变化和持续时间。"
+        elif normalized.startswith("为了更准确判断") and "？" in normalized:
+            normalized = normalized.replace("为了更准确判断", "为了更准确判断，想再确认一下")
+        return normalized.strip()

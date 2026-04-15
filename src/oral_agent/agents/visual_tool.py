@@ -60,7 +60,11 @@ class VisualToolAgent(BaseAgent):
                 }
             observations.append(result)
             if result.get("status") == "ok" and result.get("image_conclusion"):
-                summaries.append(f"图片{image.get('image_id', '')}: {result['image_conclusion']}")
+                confidence = (result.get("confidence") or "").lower()
+                if confidence == "high":
+                    summaries.append(f"图片{image.get('image_id', '')}: 图像线索提示{result['image_conclusion']}")
+                elif confidence == "medium":
+                    summaries.append(f"图片{image.get('image_id', '')}: 图像初步提示{result['image_conclusion']}")
 
         merged_slots = dict(state.get("slots", {}))
         if summaries:

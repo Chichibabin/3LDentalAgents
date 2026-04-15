@@ -72,7 +72,7 @@ class DentalImageTool:
                 "findings": [cleaned[:240]] if cleaned else [],
                 "likely_conditions": [],
                 "recommended_followup": [],
-                "confidence": "medium",
+                "confidence": "low",
                 "raw_response": cleaned,
             }
 

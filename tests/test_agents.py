@@ -19,6 +19,16 @@ class AgentUtilitiesTestCase(unittest.TestCase):
         self.assertNotIn("用手指一下", normalized)
         self.assertNotIn("指给我看", normalized)
 
+    def test_inquiry_question_does_not_anchor_on_uncertain_visual_assertions(self) -> None:
+        agent = InquiryAgent()
+        normalized = agent._normalize_follow_up_question(
+            "图片显示增生处覆盖着“原有缺损”，另外，这颗门牙近期有没有磕碰过，或者颜色是否变暗发灰了？"
+        )
+        self.assertNotIn("图片显示", normalized)
+        self.assertNotIn("原有缺损", normalized)
+        self.assertIn("为了更准确判断", normalized)
+        self.assertIn("近期是否有磕碰史", normalized)
+
     def test_grounded_summary_does_not_claim_unmentioned_symptoms_are_excluded(self) -> None:
         agent = EvidencePlannerAgent()
         summary = agent._grounded_summary(
