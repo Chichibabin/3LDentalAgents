@@ -267,8 +267,8 @@ class Storage:
                        ), '') AS last_preview
                 FROM conversations
                 LEFT JOIN subjects ON subjects.subject_id = conversations.subject_id
-                WHERE user_id = ?
-                ORDER BY updated_at DESC, created_at DESC
+                WHERE conversations.user_id = ?
+                ORDER BY conversations.updated_at DESC, conversations.created_at DESC
                 """,
                 (user_id,),
             ).fetchall()

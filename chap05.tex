@@ -37,23 +37,29 @@
 %     classDef decide fill:#ffffff,stroke:#222,stroke-width:1.8px,color:#111;
 %     classDef graph fill:#ededed,stroke:#222,stroke-width:1.8px,color:#111;
 %
-%     subgraph S1[交互与状态层]
+%     subgraph S1[交互展现层]
 %         A[交互界面]
+%     end
+%
+%     subgraph S2[状态记忆层]
 %         B[会话服务]
 %         C[(会话状态与咨询对象级长期记忆)]
 %     end
 %
-%     subgraph S2[工具与决策层]
+%     subgraph S3[中枢控制层]
 %         D{是否上传图片}
-%         E[视觉工具]
 %         F[意图路由]
 %         G{是否需要专科知识依据}
-%         H[知识工具]
-%         I[(口腔知识图谱)]
 %         J[证据评估]
 %         K[追问生成]
 %         L[综合研判]
 %         M[安全校验]
+%     end
+%
+%     subgraph S4[工具执行层]
+%         E[视觉工具]
+%         H[知识工具]
+%         I[(口腔知识图谱)]
 %     end
 %
 %     A --> B

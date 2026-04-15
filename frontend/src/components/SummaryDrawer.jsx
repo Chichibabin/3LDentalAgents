@@ -138,7 +138,34 @@ function KnowledgeEvidenceCard({ item, index }) {
   )
 }
 
-export function SummaryDrawer({ summary, open }) {
+function SubjectManagerCard({ subject, onChangeSubject, onCreateSubject }) {
+  const subjectOptions = (subject?.subjects || []).filter((item) => !item.is_temporary || item.subject_id === subject?.subject_id)
+  return (
+    <section className="summary-card compact subject-manager-card">
+      <header className="summary-card-head">
+        <h3>当前咨询对象</h3>
+      </header>
+      <div className="subject-manager-body">
+        <select
+          className="subject-select summary-subject-select"
+          value={subject?.subject_id || ''}
+          onChange={(event) => onChangeSubject(event.target.value)}
+        >
+          {subjectOptions.map((item) => (
+            <option key={item.subject_id} value={item.subject_id}>
+              {item.label}{item.summary ? `｜${item.summary.slice(0, 12)}` : ''}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="secondary subject-create" onClick={onCreateSubject}>
+          新建对象
+        </button>
+      </div>
+    </section>
+  )
+}
+
+export function SummaryDrawer({ summary, open, subject, onChangeSubject, onCreateSubject }) {
   const [previewImage, setPreviewImage] = useState(null)
   const visualObservations = summary.visual_observations || []
   const knowledgeObservations = summary.knowledge_observations || []
@@ -175,6 +202,11 @@ export function SummaryDrawer({ summary, open }) {
             </div>
           </div>
           <div className="summary-scroll">
+            <SubjectManagerCard
+              subject={subject}
+              onChangeSubject={onChangeSubject}
+              onCreateSubject={onCreateSubject}
+            />
             <SummaryTextCard title="当前判断" content={summary.clinical_summary} />
             <SummaryTextCard title="该对象长期记录" content={summary.long_term_memory?.summary} tone="default" />
             <SummaryListCard title="还需要补充" items={summary.missing_evidence} />

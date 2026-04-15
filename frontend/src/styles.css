@@ -182,17 +182,26 @@ h1, h2, p { margin: 0; }
   padding: 18px 20px;
   min-height: 88px;
 }
-.header-actions { display: flex; gap: 10px; align-items: center; }
-.subject-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 10px;
+.header-main {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: grid;
+  gap: 0;
 }
-.subject-label {
-  font-size: 13px;
-  color: var(--muted);
-  font-weight: 700;
+.header-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  min-width: 0;
+}
+.header-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
 }
 .subject-select {
   border: 1px solid var(--line);
@@ -200,10 +209,14 @@ h1, h2, p { margin: 0; }
   color: var(--ink);
   border-radius: 12px;
   padding: 8px 12px;
-  max-width: 220px;
+  min-width: 0;
+  flex: 1 1 220px;
+  max-width: min(100%, 320px);
 }
 .subject-create {
   padding: 8px 12px;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 .badge, .dev-toggle, button {
   border: none;
@@ -410,6 +423,18 @@ textarea { min-height: 116px; resize: none; }
 .summary-card.compact {
   gap: 10px;
 }
+.subject-manager-card {
+  gap: 12px;
+}
+.subject-manager-body {
+  display: grid;
+  gap: 10px;
+}
+.summary-subject-select {
+  width: 100%;
+  max-width: 100%;
+  flex: none;
+}
 .summary-card-head h3 {
   margin: 0;
   font-size: 16px;
@@ -601,11 +626,28 @@ textarea { min-height: 116px; resize: none; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 1400px) {
   .workspace-shell.summary-open { grid-template-columns: 300px minmax(0, 1fr) 320px; }
+  .conversation-header {
+    align-items: flex-start;
+  }
+  .header-actions {
+    max-width: 360px;
+  }
 }
 @media (max-width: 1180px) {
   .workspace-shell.summary-open,
   .workspace-shell.summary-closed { grid-template-columns: 280px minmax(0, 1fr); }
   .summary-drawer { display: none; }
+  .conversation-header {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .header-main,
+  .header-actions {
+    width: 100%;
+  }
+  .header-actions {
+    justify-content: flex-start;
+  }
 }
 @media (max-width: 900px) {
   body { overflow: auto; }
@@ -617,4 +659,9 @@ textarea { min-height: 116px; resize: none; }
   }
   .sidebar { order: 2; min-height: 280px; }
   .chat-workspace { order: 1; min-height: 70vh; }
+  .subject-select,
+  .subject-create {
+    width: 100%;
+    max-width: 100%;
+  }
 }

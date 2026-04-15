@@ -53,9 +53,6 @@ export function ChatPage({ conversation, developerMode, setDeveloperMode, user, 
           developerMode={developerMode}
           setDeveloperMode={setDeveloperMode}
           title={conversation.conversationTitle || '未选择对话'}
-          subject={conversation.subject}
-          onChangeSubject={conversation.changeSubject}
-          onCreateSubject={conversation.createSubject}
           summaryOpen={summaryOpen}
           onToggleSummary={() => setSummaryOpen((value) => !value)}
           onExport={conversation.exportCurrentConversation}
@@ -110,7 +107,13 @@ export function ChatPage({ conversation, developerMode, setDeveloperMode, user, 
           </form>
         </section>
       </main>
-      <SummaryDrawer summary={conversation.summary} open={summaryOpen} />
+      <SummaryDrawer
+        summary={conversation.summary}
+        open={summaryOpen}
+        subject={conversation.subject}
+        onChangeSubject={conversation.changeSubject}
+        onCreateSubject={conversation.createSubject}
+      />
     </div>
   )
 }
