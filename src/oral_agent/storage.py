@@ -41,6 +41,12 @@ class Storage:
                     created_at TEXT NOT NULL,
                     FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
                 );
+                CREATE TABLE IF NOT EXISTS user_memory (
+                    user_id INTEGER PRIMARY KEY,
+                    memory_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+                );
                 CREATE TABLE IF NOT EXISTS conversations (
                     id TEXT PRIMARY KEY,
                     user_id INTEGER NOT NULL,
@@ -267,7 +273,31 @@ class Storage:
             "turns": serialized_turns,
             "pending_images": pending_images,
             "visual_observations": visual_observations,
+            "long_term_memory": self.get_user_memory(user_id),
         }
+
+    def get_user_memory(self, user_id: int) -> dict[str, Any]:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT memory_json FROM user_memory WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+        if row is None:
+            return {}
+        return json.loads(row["memory_json"] or "{}")
+
+    def upsert_user_memory(self, user_id: int, memory: dict[str, Any], updated_at: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO user_memory (user_id, memory_json, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    memory_json = excluded.memory_json,
+                    updated_at = excluded.updated_at
+                """,
+                (user_id, json.dumps(memory, ensure_ascii=False), updated_at),
+            )
 
     def create_turn(self, conversation_id: str, turn_id: str, user_message: str, created_at: str) -> None:
         title = user_message[:24].strip() or "新对话"

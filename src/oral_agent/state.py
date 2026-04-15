@@ -112,6 +112,15 @@ class TurnRecord(TypedDict, total=False):
     images: list[ImageResource]
 
 
+class LongTermMemory(TypedDict, total=False):
+    patient_profile: str
+    oral_devices: list[str]
+    treatment_backgrounds: list[str]
+    recurring_concerns: list[str]
+    risk_notes: list[str]
+    summary: str
+
+
 class ConversationState(TypedDict, total=False):
     user_input: str
     conversation_history: list[dict[str, str]]
@@ -127,6 +136,7 @@ class ConversationState(TypedDict, total=False):
     knowledge_observations: list[KnowledgeToolResult]
     knowledge_summary: str
     knowledge_evidence: dict[str, Any]
+    long_term_memory: LongTermMemory
     tool_results: list[ToolExecutionResult]
     evidence_checklist: list[EvidenceItem]
     missing_evidence: list[str]

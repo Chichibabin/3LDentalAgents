@@ -56,6 +56,9 @@ FOLLOWUP_PRIORITY_MATRIX = {
 def conversation_text(state: ConversationState) -> str:
     messages = state.get("conversation_history", [])
     lines = []
+    long_term_memory = state.get("long_term_memory", {}) or {}
+    if long_term_memory.get("summary"):
+        lines.append(f"长程记忆: {long_term_memory.get('summary', '')}")
     for message in messages:
         role = "用户" if message.get("role") == "user" else "系统"
         lines.append(f"{role}: {message.get('content', '')}")

@@ -175,6 +175,7 @@ export function SummaryDrawer({ summary, open }) {
           </div>
           <div className="summary-scroll">
             <SummaryTextCard title="当前判断" content={summary.clinical_summary} />
+            <SummaryTextCard title="长期记录" content={summary.long_term_memory?.summary} tone="default" />
             <SummaryListCard title="还需要补充" items={summary.missing_evidence} />
             {visualObservations.map((item, index) => (
               <VisualObservationCard

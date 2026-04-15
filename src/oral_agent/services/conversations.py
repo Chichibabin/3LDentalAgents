@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from oral_agent.config import Settings
+from oral_agent.memory import update_long_term_memory
 from oral_agent.orchestration.runner import run_turn
 from oral_agent.state import ImageResource, TraceEvent
 from oral_agent.storage import Storage
@@ -174,14 +175,18 @@ class ConversationService:
                 state.get("visual_observations", []),
                 state.get("knowledge_observations", []),
                 state.get("last_state", {}).get("followup_history", []),
+                state.get("long_term_memory", {}),
                 self.settings,
                 callback,
             )
             for observation in result.get("visual_observations", []):
                 if observation.get("image_id") in image_ids:
                     self.storage.update_image_analysis(observation["image_id"], observation)
+            updated_memory = update_long_term_memory(state.get("long_term_memory", {}), result)
+            result["long_term_memory"] = updated_memory
             assistant_message = result.get("final_answer", "")
             self.storage.complete_turn(conversation_id, turn_id, assistant_message, result, _now())
+            self.storage.upsert_user_memory(user_id, updated_memory, _now())
             branch_taken = "inquiry" if result.get("stop_reason") == "awaiting_more_information" else "synthesis"
             outcome = "followup" if branch_taken == "inquiry" else "final_guidance"
             self.broadcast(

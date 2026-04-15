@@ -16,6 +16,7 @@ def run_turn(
     prior_visual_observations: list[dict] | None = None,
     prior_knowledge_observations: list[dict] | None = None,
     prior_followup_history: list[str] | None = None,
+    prior_long_term_memory: dict | None = None,
     settings: Settings | None = None,
     event_callback: EventCallback | None = None,
 ) -> ConversationState:
@@ -44,6 +45,7 @@ def run_turn(
         "visual_observations": prior_visual_observations or [],
         "knowledge_observations": prior_knowledge_observations or [],
         "followup_history": prior_followup_history or [],
+        "long_term_memory": prior_long_term_memory or {},
         "tool_results": [],
         "trace": [],
     }

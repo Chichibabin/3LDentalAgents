@@ -201,6 +201,29 @@ class ApiTestCase(unittest.IsolatedAsyncioTestCase):
         missing = await self.client.get(upload.json()["image"]["url"])
         self.assertEqual(missing.status_code, 404)
 
+    async def test_state_includes_long_term_memory(self) -> None:
+        headers = await self.auth_headers()
+        me = await self.client.get("/api/auth/me", headers=headers)
+        user_id = int(me.json()["user"]["id"])
+        conversation_id = (await self.client.post("/api/conversations", headers=headers)).json()["conversation_id"]
+        self.app.state.conversations.storage.upsert_user_memory(
+            user_id,
+            {
+                "patient_profile": "高龄老人",
+                "oral_devices": ["固定义齿"],
+                "treatment_backgrounds": ["补牙后"],
+                "recurring_concerns": ["右下后牙疼痛"],
+                "risk_notes": [],
+                "summary": "患者背景：高龄老人；口内装置/修复背景：固定义齿",
+            },
+            "2026-01-01T00:00:00+00:00",
+        )
+        state = await self.client.get(f"/api/conversations/{conversation_id}/state", headers=headers)
+        self.assertEqual(state.status_code, 200)
+        self.assertEqual(state.json()["long_term_memory"]["patient_profile"], "高龄老人")
+        self.assertIn("固定义齿", state.json()["long_term_memory"]["summary"])
+        self.assertEqual(state.json()["last_state"]["long_term_memory"]["patient_profile"], "高龄老人")
+
     async def test_export_conversation_markdown_contains_turns_and_events(self) -> None:
         headers = await self.auth_headers()
         conversation_id = (await self.client.post("/api/conversations", headers=headers)).json()["conversation_id"]

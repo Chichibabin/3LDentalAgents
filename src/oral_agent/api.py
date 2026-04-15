@@ -148,6 +148,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             all_images.extend(state["pending_images"])
             image_map = {image["image_id"]: image for image in all_images}
             if "last_state" in state and isinstance(state["last_state"], dict):
+                state["last_state"]["long_term_memory"] = state.get("long_term_memory", {})
                 explicit_refs = [
                     _serialize_image(image, request, token)
                     for image in state["last_state"].get("image_references", [])
@@ -293,6 +294,8 @@ def _render_summary_section(last_state: dict) -> list[str]:
     if last_state.get("warning_signs"):
         rows.append("- 需要警惕的情况：")
         rows.extend(f"  - {item}" for item in last_state["warning_signs"])
+    if last_state.get("long_term_memory", {}).get("summary"):
+        rows.append(f"- 长程记忆：{last_state['long_term_memory']['summary']}")
     if last_state.get("visual_observations"):
         rows.append("- 图片观察：")
         for observation in last_state["visual_observations"]:
