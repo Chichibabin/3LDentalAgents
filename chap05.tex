@@ -27,22 +27,34 @@
   \label{fig:agent_workflow}
 \end{figure}
 
-% 可选重绘图：系统实际架构与执行链路（竖版）
+% 可选重绘图：系统实际架构与执行链路（竖版，适合放大字号；彩色与黑白打印均可区分）
 % ```mermaid
 % flowchart TD
-%     A[交互界面]
-%     B[会话服务]
-%     C[(会话状态与咨询对象级长期记忆)]
-%     D{是否上传图片}
-%     E[视觉工具]
-%     F[意图路由]
-%     G{是否需要专科知识依据}
-%     H[知识工具]
-%     I[(口腔知识图谱)]
-%     J[证据评估]
-%     K[追问生成]
-%     L[综合研判]
-%     M[安全校验]
+%     classDef ui fill:#f7f7f7,stroke:#222,stroke-width:1.8px,color:#111;
+%     classDef service fill:#ffffff,stroke:#222,stroke-width:2.2px,color:#111;
+%     classDef memory fill:#f2f2f2,stroke:#222,stroke-width:1.8px,color:#111,stroke-dasharray: 4 2;
+%     classDef tool fill:#fafafa,stroke:#222,stroke-width:1.8px,color:#111,stroke-dasharray: 6 3;
+%     classDef decide fill:#ffffff,stroke:#222,stroke-width:1.8px,color:#111;
+%     classDef graph fill:#ededed,stroke:#222,stroke-width:1.8px,color:#111;
+%
+%     subgraph S1[交互与状态层]
+%         A[交互界面]
+%         B[会话服务]
+%         C[(会话状态与咨询对象级长期记忆)]
+%     end
+%
+%     subgraph S2[工具与决策层]
+%         D{是否上传图片}
+%         E[视觉工具]
+%         F[意图路由]
+%         G{是否需要专科知识依据}
+%         H[知识工具]
+%         I[(口腔知识图谱)]
+%         J[证据评估]
+%         K[追问生成]
+%         L[综合研判]
+%         M[安全校验]
+%     end
 %
 %     A --> B
 %     B --> C
@@ -64,6 +76,13 @@
 %     L --> M
 %     M --> B
 %     B --> A
+%
+%     class A ui
+%     class B service
+%     class C memory
+%     class E,H tool
+%     class D,F,G,J,K,L,M decide
+%     class I graph
 % ```
 
 从上述链路可以看出，系统并非简单地将多个模型串联，而是在统一会话服务与状态记忆支撑下，对视觉观察、知识依据和问诊决策进行协同编排。各类工具通过统一协议接入中枢控制层，状态记忆则持续为意图路由、证据评估和综合研判提供上下文支撑。由此，系统能够在保持主对话链稳定性的同时，持续扩展新的专科工具与状态机制。以下各节将围绕这一架构中的关键技术细节展开论述。
