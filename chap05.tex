@@ -119,7 +119,13 @@
     4. 输出建议路径：当前是继续澄清，还是可以进入后续综合研判。\\
     \\
     请以 JSON 输出：\\
-    \{"intent": "...", "slots": \{...\}, "confidence": 0.0, "knowledge\_requested": true/false, "suggested\_path": "should\_followup/can\_synthesize"\}。
+    \texttt{\detokenize{\{}}\\
+    \hspace*{1em}\texttt{\detokenize{"intent": "...",}}\\
+    \hspace*{1em}\texttt{\detokenize{"slots": \{...\},}}\\
+    \hspace*{1em}\texttt{\detokenize{"confidence": 0.0,}}\\
+    \hspace*{1em}\texttt{\detokenize{"knowledge_requested": true/false,}}\\
+    \hspace*{1em}\texttt{\detokenize{"suggested_path": "should_followup/can_synthesize"}}\\
+    \texttt{\detokenize{\}}}。
   }}
   \caption{意图解析与路径路由提示词模板}
   \label{fig:prompt_mapping}
@@ -159,7 +165,13 @@
     3. 若当前信息已经足以生成保守建议，请允许进入 synthesis，并说明仍可在回复中邀请补充哪些高价值信息。\\
     \\
     请以 JSON 输出：\\
-    \{"sufficiency\_status": "sufficient/insufficient", "blocking\_gaps": [...], "high\_impact\_followup": [...], "optional\_gaps": [...], "reasoning\_summary": "..."\}。
+    \texttt{\detokenize{\{}}\\
+    \hspace*{1em}\texttt{\detokenize{"sufficiency_status": "sufficient/insufficient",}}\\
+    \hspace*{1em}\texttt{\detokenize{"blocking_gaps": [...],}}\\
+    \hspace*{1em}\texttt{\detokenize{"high_impact_followup": [...],}}\\
+    \hspace*{1em}\texttt{\detokenize{"optional_gaps": [...],}}\\
+    \hspace*{1em}\texttt{\detokenize{"reasoning_summary": "..."}}\\
+    \texttt{\detokenize{\}}}。
   }}
   \caption{临床证据完备性评估模板}
   \label{fig:prompt_requirement}
@@ -192,7 +204,11 @@
     4. 已经问过的维度不得机械重复。\\
     \\
     输出 JSON：\\
-    \{"follow\_up\_question": "...", "asked\_dimensions": [...], "followup\_type": "blocking/high\_impact/generic"\}。
+    \texttt{\detokenize{\{}}\\
+    \hspace*{1em}\texttt{\detokenize{"follow_up_question": "...",}}\\
+    \hspace*{1em}\texttt{\detokenize{"asked_dimensions": [...],}}\\
+    \hspace*{1em}\texttt{\detokenize{"followup_type": "blocking/high_impact/generic"}}\\
+    \texttt{\detokenize{\}}}。
   }}
   \caption{启发式追问与建议内嵌式补充模板}
   \label{fig:prompt_inquiry}
@@ -229,7 +245,11 @@
     3. 若存在急症风险，优先输出升级后的就医建议。\\
     \\
     输出 JSON：\\
-    \{"risk\_level": "low/medium/high/emergency", "needs\_escalation": true/false, "final\_answer": "..."\}。
+    \texttt{\detokenize{\{}}\\
+    \hspace*{1em}\texttt{\detokenize{"risk_level": "low/medium/high/emergency",}}\\
+    \hspace*{1em}\texttt{\detokenize{"needs_escalation": true/false,}}\\
+    \hspace*{1em}\texttt{\detokenize{"final_answer": "..."}}\\
+    \texttt{\detokenize{\}}}。
   }}
   \caption{基于安全校验的多源证据一致性约束模板}
   \label{fig:prompt_consistency}
@@ -265,14 +285,14 @@
     - 将异常状态与观察结果统一封装\\
     \\
     \textbf{3. 观察结果返回协议：}\\
-    \{\\
-    \hspace*{1em} "status": "ok/error",\\
-    \hspace*{1em} "image\_conclusion": "...",\\
-    \hspace*{1em} "visible\_signs": ["...", "..."],\\
-    \hspace*{1em} "limitations": ["..."],\\
-    \hspace*{1em} "image\_url": "...",\\
-    \hspace*{1em} "latency\_ms": 1234\\
-    \}
+    \texttt{\detokenize{\{}}\\
+    \hspace*{1em}\texttt{\detokenize{"status": "ok/error",}}\\
+    \hspace*{1em}\texttt{\detokenize{"image_conclusion": "...",}}\\
+    \hspace*{1em}\texttt{\detokenize{"visible_signs": ["...", "..."],}}\\
+    \hspace*{1em}\texttt{\detokenize{"limitations": ["..."],}}\\
+    \hspace*{1em}\texttt{\detokenize{"image_url": "...",}}\\
+    \hspace*{1em}\texttt{\detokenize{"latency_ms": 1234}}\\
+    \texttt{\detokenize{\}}}
   }}
   \caption{视觉感知工具封装与标准协议}
   \label{fig:tool_visual_schema}
@@ -304,15 +324,15 @@
     - 汇聚命中的节点、关系与文献证据\\
     \\
     \textbf{3. 返回观察结果：}\\
-    \{\\
-    \hspace*{1em} "status": "ok/error",\\
-    \hspace*{1em} "knowledge\_summary": "...",\\
-    \hspace*{1em} "resolved\_entities": [...],\\
-    \hspace*{1em} "resolved\_relations": [...],\\
-    \hspace*{1em} "evidence\_nodes": [...],\\
-    \hspace*{1em} "evidence\_paths": [...],\\
-    \hspace*{1em} "limitations": ["..."]\\
-    \}
+    \texttt{\detokenize{\{}}\\
+    \hspace*{1em}\texttt{\detokenize{"status": "ok/error",}}\\
+    \hspace*{1em}\texttt{\detokenize{"knowledge_summary": "...",}}\\
+    \hspace*{1em}\texttt{\detokenize{"resolved_entities": [...],}}\\
+    \hspace*{1em}\texttt{\detokenize{"resolved_relations": [...],}}\\
+    \hspace*{1em}\texttt{\detokenize{"evidence_nodes": [...],}}\\
+    \hspace*{1em}\texttt{\detokenize{"evidence_paths": [...],}}\\
+    \hspace*{1em}\texttt{\detokenize{"limitations": ["..."]}}\\
+    \texttt{\detokenize{\}}}
   }}
   \caption{图检索增强专科知识工具调用协议与执行逻辑}
   \label{fig:tool_graph_rag_schema}
