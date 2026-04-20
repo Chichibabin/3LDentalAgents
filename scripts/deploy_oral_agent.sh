@@ -13,52 +13,32 @@ BACKEND_PORT="7860"
 FRONTEND_PORT="4173"
 CONDA_SH="/home/sjqi/miniconda3/etc/profile.d/conda.sh"
 CONDA_ENV="oral-agent-lg"
+BACKEND_SESSION="oral-agent-backend"
+FRONTEND_SESSION="oral-agent-frontend"
 
 mkdir -p "$RUNTIME_DIR"
 
-is_running() {
-  local pid_file="$1"
-  if [[ ! -f "$pid_file" ]]; then
-    return 1
-  fi
-  local pid
-  pid="$(cat "$pid_file")"
-  if [[ -z "$pid" ]]; then
-    return 1
-  fi
-  kill -0 "$pid" 2>/dev/null
+has_session() {
+  local session_name="$1"
+  tmux has-session -t "$session_name" 2>/dev/null
 }
 
-stop_pid() {
-  local pid_file="$1"
-  if ! is_running "$pid_file"; then
-    rm -f "$pid_file"
-    return 0
+kill_session() {
+  local session_name="$1"
+  if has_session "$session_name"; then
+    tmux kill-session -t "$session_name"
   fi
-  local pid
-  pid="$(cat "$pid_file")"
-  kill "$pid" 2>/dev/null || true
-  sleep 1
-  if kill -0 "$pid" 2>/dev/null; then
-    kill -9 "$pid" 2>/dev/null || true
-  fi
-  rm -f "$pid_file"
 }
 
 start_backend() {
-  if is_running "$BACKEND_PID_FILE"; then
-    echo "后端已在运行，PID=$(cat "$BACKEND_PID_FILE")"
+  if has_session "$BACKEND_SESSION"; then
+    echo "后端已在运行，会话=$BACKEND_SESSION"
     return 0
   fi
 
-  nohup bash -lc "
-    source '$CONDA_SH'
-    conda activate '$CONDA_ENV'
-    cd '$PROJECT_ROOT'
-    PYTHONPATH=src python -m oral_agent.main
-  " >"$BACKEND_LOG" 2>&1 &
-  echo "$!" > "$BACKEND_PID_FILE"
-  echo "后端已启动，PID=$(cat "$BACKEND_PID_FILE")，端口=$BACKEND_PORT"
+  : > "$BACKEND_LOG"
+  tmux new-session -d -s "$BACKEND_SESSION" "bash -lc 'source \"$CONDA_SH\" && conda activate \"$CONDA_ENV\" && cd \"$PROJECT_ROOT\" && exec env PYTHONPATH=src python -m oral_agent.main >>\"$BACKEND_LOG\" 2>&1'"
+  echo "后端已启动，会话=$BACKEND_SESSION，端口=$BACKEND_PORT"
 }
 
 build_frontend() {
@@ -67,26 +47,26 @@ build_frontend() {
 }
 
 start_frontend() {
-  if is_running "$FRONTEND_PID_FILE"; then
-    echo "前端已在运行，PID=$(cat "$FRONTEND_PID_FILE")"
+  if has_session "$FRONTEND_SESSION"; then
+    echo "前端已在运行，会话=$FRONTEND_SESSION"
     return 0
   fi
 
   build_frontend
-  nohup python3 -m http.server "$FRONTEND_PORT" --bind 0.0.0.0 -d "$FRONTEND_ROOT/dist" >"$FRONTEND_LOG" 2>&1 &
-  echo "$!" > "$FRONTEND_PID_FILE"
-  echo "前端已启动，PID=$(cat "$FRONTEND_PID_FILE")，端口=$FRONTEND_PORT"
+  : > "$FRONTEND_LOG"
+  tmux new-session -d -s "$FRONTEND_SESSION" "bash -lc 'exec python3 -m http.server \"$FRONTEND_PORT\" --bind 0.0.0.0 -d \"$FRONTEND_ROOT/dist\" >>\"$FRONTEND_LOG\" 2>&1'"
+  echo "前端已启动，会话=$FRONTEND_SESSION，端口=$FRONTEND_PORT"
 }
 
 print_status() {
-  if is_running "$BACKEND_PID_FILE"; then
-    echo "后端运行中：PID=$(cat "$BACKEND_PID_FILE") 端口=$BACKEND_PORT"
+  if has_session "$BACKEND_SESSION"; then
+    echo "后端运行中：会话=$BACKEND_SESSION 端口=$BACKEND_PORT"
   else
     echo "后端未运行"
   fi
 
-  if is_running "$FRONTEND_PID_FILE"; then
-    echo "前端运行中：PID=$(cat "$FRONTEND_PID_FILE") 端口=$FRONTEND_PORT"
+  if has_session "$FRONTEND_SESSION"; then
+    echo "前端运行中：会话=$FRONTEND_SESSION 端口=$FRONTEND_PORT"
   else
     echo "前端未运行"
   fi
@@ -114,13 +94,13 @@ case "${1:-}" in
     start_frontend
     ;;
   stop)
-    stop_pid "$FRONTEND_PID_FILE"
-    stop_pid "$BACKEND_PID_FILE"
+    kill_session "$FRONTEND_SESSION"
+    kill_session "$BACKEND_SESSION"
     echo "前后端均已停止"
     ;;
   restart)
-    stop_pid "$FRONTEND_PID_FILE"
-    stop_pid "$BACKEND_PID_FILE"
+    kill_session "$FRONTEND_SESSION"
+    kill_session "$BACKEND_SESSION"
     start_backend
     start_frontend
     ;;
