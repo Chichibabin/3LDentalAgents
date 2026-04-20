@@ -269,7 +269,10 @@ def _serialize_image(image: dict, request: Request, resolved_token: str = "") ->
         "file_name": image.get("file_name", ""),
         "mime_type": image.get("mime_type", ""),
         "uploaded_at": image.get("uploaded_at", ""),
-        "url": f"{request.base_url}api/images/{image.get('image_id', '')}{suffix}",
+        # Use a same-origin relative path so image rendering survives FRP,
+        # reverse proxies, and non-default public ports without relying on
+        # forwarded host reconstruction.
+        "url": f"/api/images/{image.get('image_id', '')}{suffix}",
     }
 
 
