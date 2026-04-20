@@ -43,27 +43,24 @@ remote_port = 8180
 
 ## 3. 部署步骤
 
-### 3.1 启动 A 上的应用
+### 3.1 启动 A 上的 Docker 应用
 
 ```bash
 cd /home/sjqi/3LDentalAgents
-bash scripts/deploy_oral_agent.sh start
-bash scripts/deploy_oral_agent_gateway.sh start
+bash scripts/deploy_oral_agent_docker.sh start
 ```
 
 ### 3.2 确认 A 上本地服务正常
 
 ```bash
 cd /home/sjqi/3LDentalAgents
-bash scripts/deploy_oral_agent.sh status
-bash scripts/deploy_oral_agent_gateway.sh status
-bash scripts/deploy_oral_agent_gateway.sh health
+bash scripts/deploy_oral_agent_docker.sh status
+bash scripts/deploy_oral_agent_docker.sh health
 ```
 
 正常情况下应满足：
 
 - `7860` 健康检查返回 `{"status":"ok"}`
-- `4173` 返回前端首页
 - `18080` 返回前端首页，并且 `/health` 可返回 `{"status":"ok"}`
 
 ### 3.3 确认 B 放行公网端口
@@ -95,15 +92,14 @@ bash scripts/deploy_oral_agent_gateway.sh health
 
 ```bash
 cd /home/sjqi/3LDentalAgents
-bash scripts/deploy_oral_agent.sh status
-bash scripts/deploy_oral_agent_gateway.sh status
+bash scripts/deploy_oral_agent_docker.sh status
 ```
 
 2. 检查 A 上本地网关是否正常：
 
 ```bash
 cd /home/sjqi/3LDentalAgents
-bash scripts/deploy_oral_agent_gateway.sh health
+bash scripts/deploy_oral_agent_docker.sh health
 ```
 
 3. 检查 FRP tenant 配置文件是否存在：
@@ -121,7 +117,7 @@ cat /var/lib/frp/state/managed_tenants.txt
 cat /var/lib/frp/state/changed_tenants.txt
 ```
 
-5. 检查 B 的 `8088` 是否已放行
+5. 检查 B 的 `8180` 是否已放行
 
 ## 6. 回退方式
 

@@ -2,29 +2,29 @@
 
 ## 1. 部署方式概览
 
-当前项目采用“前后端分离 + 本地环境常驻”的部署方式。本文档主要面向：
+当前项目采用“开发阶段本地直跑 + 正式试用阶段 Docker 常驻”的部署方式。本文档主要面向：
 
 - A 服务器上的应用启动与本机验证
-- 为正式公网试用做前置准备
+- 正式公网试用所需的 Docker 化部署
 
-当前正式公网入口不再直接暴露 `4173` 与 `7860`，而是通过 A 上的单端口网关与 FRP 映射到公网服务器 B。对应公网方案请参考：
+当前正式公网入口不再直接暴露 `4173` 与 `7860`，而是通过 A 上的 Docker 网关与 FRP 映射到公网服务器 B。对应公网方案请参考：
 
 - [DEPLOY_FRP_BRIDGE.md](/home/sjqi/3LDentalAgents/docs/DEPLOY_FRP_BRIDGE.md)
 
-应用层本身的核心组成如下：
+应用层的核心组成如下：
 
 - 后端：`FastAPI`
 - 前端：`Vite` 构建后的静态资源
-- 后端环境：`conda` 环境 `oral-agent-lg`
-- 常驻方式：`tmux`
+- 开发环境：`conda` 环境 `oral-agent-lg`
 
-其中：
+当前系统采用“开发与部署分离”的运行策略：
 
-- 应用层本身未使用 Docker
-- Neo4j 知识图谱服务使用 Docker 部署
-- 视觉感知工具作为独立模型服务单独部署
+- 开发与本机验证：使用 `conda + tmux` 直接运行，便于快速调试
+- 正式试用与公网服务：使用 `Docker Compose` 运行后端与前端网关，依赖容器重启策略保持常驻
+- Neo4j 知识图谱服务：使用 Docker 部署
+- 视觉感知工具：作为独立模型服务单独部署
 
-这意味着当前系统是一个“混合部署”结构，而不是全部封装进单一容器。
+这意味着当前系统仍然是一个“混合部署”结构，但应用层的正式对外服务已经切换为 Docker 常驻方案。
 
 ## 2. 启动前准备
 
@@ -80,7 +80,7 @@ Neo4j 启动与导入请参考：
 
 - [DEPLOY_KNOWLEDGE_TOOL.md](/home/sjqi/3LDentalAgents/docs/DEPLOY_KNOWLEDGE_TOOL.md)
 
-## 3. 启动应用
+## 3. 开发模式启动应用
 
 项目已提供一键部署脚本：
 
@@ -125,18 +125,46 @@ bash scripts/deploy_oral_agent.sh health
 - A 本地单端口网关：`18080`
 - FRP 对外映射后的 B 端口：`8180`
 
-## 6. 为什么当前没有把应用整体放进 Docker
+## 6. 正式试用阶段的 Docker 部署
 
-当前没有将前后端整体容器化，主要原因有：
+正式部署推荐使用以下命令：
 
-1. 项目仍处于研究原型阶段，部署目标首先是“稳定可用、便于调试”
-2. 后端依赖的本地环境、视觉工具和知识图谱服务已经分别完成验证，继续沿用现有服务器环境更直接
-3. 前端是标准静态资源，不需要复杂的容器编排即可稳定提供访问
-4. 当前部署中真正最适合容器化的部分是 Neo4j，而这部分已经通过 Docker 独立管理
+```bash
+cd /home/sjqi/3LDentalAgents
+bash scripts/deploy_oral_agent_docker.sh start
+```
+
+该脚本会：
+
+- 自动停止旧的 `tmux` 前后端进程，避免端口冲突
+- 使用 `docker compose` 构建并启动后端容器
+- 使用 `docker compose` 构建并启动前端网关容器
+- 让服务在 Docker 重启策略下自动恢复
+
+常用命令：
+
+```bash
+bash scripts/deploy_oral_agent_docker.sh start
+bash scripts/deploy_oral_agent_docker.sh stop
+bash scripts/deploy_oral_agent_docker.sh restart
+bash scripts/deploy_oral_agent_docker.sh status
+bash scripts/deploy_oral_agent_docker.sh logs
+bash scripts/deploy_oral_agent_docker.sh health
+```
+
+## 7. 为什么开发阶段仍保留非 Docker 方式
+
+开发阶段仍保留非 Docker 的启动方式，主要原因有：
+
+1. 项目仍处于研究原型阶段，开发过程中的代码与依赖调整频繁
+2. 直接使用本地环境更便于调试 Python 依赖、配置文件与模型服务联调
+3. 正式公网试用已经切换到 Docker，因此开发侧无需再强制使用同一套容器流程
+4. Neo4j 与视觉工具本身已有独立部署路径，开发阶段保持轻量更利于迭代
 
 因此，目前采用的是：
 
-- 应用层：本地环境直接运行
+- 开发阶段的应用层：本地环境直接运行
+- 正式试用阶段的应用层：Docker Compose 常驻运行
 - 图数据库层：Docker
 - 模型服务层：独立服务
 

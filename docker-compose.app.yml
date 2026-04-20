@@ -1,0 +1,27 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.backend
+    container_name: oral-agent-backend
+    restart: unless-stopped
+    network_mode: host
+    working_dir: /app
+    environment:
+      PYTHONPATH: /app/src
+    volumes:
+      - ./config.local.yaml:/app/config.local.yaml:ro
+      - ./data:/app/data
+
+  gateway:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.gateway
+    container_name: oral-agent-gateway
+    restart: unless-stopped
+    ports:
+      - "18080:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - backend

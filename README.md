@@ -117,7 +117,7 @@ npm run dev
 当前项目的部署分为两类场景：
 
 - 开发与本机验证：直接在 A 服务器上使用 `tmux` 常驻前后端
-- 正式公网试用：仍由 A 服务器运行应用，再通过 FRP 映射到公网服务器 B 的单一端口
+- 正式公网试用：使用 Docker 运行后端与单端口网关，再通过 FRP 映射到公网服务器 B 的单一端口
 
 ### 开发与本机验证
 
@@ -171,26 +171,29 @@ app:
 
 ### 部署设计说明
 
-当前项目的应用层部署没有使用 Docker，而是采用了“`conda` 环境 + `tmux` 常驻会话”的方式。这样做主要基于以下考虑：
+当前项目采用“双轨部署”策略：
 
-- 当前后端依赖已经在服务器本地环境中完成验证，直接使用现有环境启动更省维护成本
-- 前端是标准静态资源，使用轻量 HTTP 服务即可稳定托管
-- 视觉工具与知识图谱服务已分别具备自己的部署路径，其中 Neo4j 已通过 Docker 部署
-- 应用本身仍在研究原型阶段，当前方案更便于快速调试、迭代和排查问题
+- 开发阶段保留 `conda + tmux` 方式，便于直接调试代码、依赖与配置
+- 正式试用阶段切换为 `Docker Compose`，让后端与前端网关获得更稳定的自动重启与常驻能力
 
-因此，项目当前的部署结构可以理解为：
+这样做主要基于以下考虑：
 
-- 应用层：不使用 Docker，直接在服务器环境中常驻运行
+- 研究原型在开发阶段仍需要快速迭代，直跑方式更灵活
+- 公网试用更强调隔离性、自动恢复与部署一致性，Docker 更适合长期托管
+- 视觉工具与知识图谱本身已有独立部署路径，应用层容器化不会打乱整体工具链
+
+因此，项目当前的运行结构可以理解为：
+
+- 应用层开发模式：本地环境直接运行
+- 应用层正式部署模式：Docker Compose 常驻运行
 - 知识图谱层：Neo4j 使用 Docker 部署
 - 视觉工具层：独立模型服务单独部署
-
-如果后续需要进一步提升隔离性、可迁移性或自动重启能力，可以再将前后端服务整体封装为 Docker Compose 或 `systemd` 服务。
 
 ### 正式公网试用
 
 当前正式对外试用采用以下方案：
 
-- A 服务器运行后端、前端静态服务与本地单端口网关
+- A 服务器通过 Docker 运行后端与本地单端口网关
 - 本地单端口网关监听 `18080`
 - FRP 将 A 的 `127.0.0.1:18080` 映射到公网服务器 B 的单一端口
 - 外部用户只访问 B 的一个端口，不直接接触 A 上的 `4173`、`7860` 等内部端口
@@ -202,6 +205,19 @@ app:
 如果需要按现有方案重新部署、核对或回退，请参考：
 
 - [docs/DEPLOY_FRP_BRIDGE.md](/home/sjqi/3LDentalAgents/docs/DEPLOY_FRP_BRIDGE.md)
+
+Docker 常用命令：
+
+```bash
+cd /home/sjqi/3LDentalAgents
+
+bash scripts/deploy_oral_agent_docker.sh start
+bash scripts/deploy_oral_agent_docker.sh stop
+bash scripts/deploy_oral_agent_docker.sh restart
+bash scripts/deploy_oral_agent_docker.sh status
+bash scripts/deploy_oral_agent_docker.sh logs
+bash scripts/deploy_oral_agent_docker.sh health
+```
 
 ## 测试
 
