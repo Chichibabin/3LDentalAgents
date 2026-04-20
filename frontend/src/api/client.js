@@ -2,7 +2,7 @@ const DEFAULT_API_BASE = (() => {
   if (typeof window === 'undefined') {
     return 'http://127.0.0.1:7860'
   }
-  return `${window.location.protocol}//${window.location.hostname}:7860`
+  return `${window.location.origin}`
 })()
 
 const API_BASE = import.meta.env.VITE_API_BASE || DEFAULT_API_BASE

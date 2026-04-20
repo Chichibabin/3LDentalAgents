@@ -112,6 +112,78 @@ npm run dev
 - 后端：`http://127.0.0.1:7860`
 - 前端：`http://127.0.0.1:5173`
 
+## 部署
+
+当前项目已经提供一套面向单台 Linux 服务器的常驻部署脚本：
+
+```bash
+cd /home/sjqi/3LDentalAgents
+bash scripts/deploy_oral_agent.sh start
+```
+
+该脚本会完成以下工作：
+
+- 使用 `oral-agent-lg` conda 环境启动后端
+- 构建前端静态资源
+- 通过 `tmux` 将前后端分别托管到独立会话中
+- 使服务在当前 shell 退出后仍然保持运行
+
+常用命令：
+
+```bash
+bash scripts/deploy_oral_agent.sh start
+bash scripts/deploy_oral_agent.sh stop
+bash scripts/deploy_oral_agent.sh restart
+bash scripts/deploy_oral_agent.sh status
+bash scripts/deploy_oral_agent.sh logs
+bash scripts/deploy_oral_agent.sh health
+```
+
+更完整的应用部署说明可参考：
+
+- [docs/DEPLOY_APP.md](/home/sjqi/3LDentalAgents/docs/DEPLOY_APP.md)
+
+默认端口：
+
+- 后端：`7860`
+- 前端：`4173`
+
+若从远程浏览器访问服务器，请使用：
+
+- 前端：`http://<服务器IP或域名>:4173`
+- 后端：`http://<服务器IP或域名>:7860`
+
+若通过 SSH 端口转发访问，则可以使用：
+
+- 前端：`http://127.0.0.1:4173`
+- 后端：`http://127.0.0.1:7860`
+
+为了支持远程访问，建议在 `config.local.yaml` 中设置：
+
+```yaml
+app:
+  host: "0.0.0.0"
+  port: 7860
+  debug: true
+```
+
+### 部署设计说明
+
+当前项目的应用层部署没有使用 Docker，而是采用了“`conda` 环境 + `tmux` 常驻会话”的方式。这样做主要基于以下考虑：
+
+- 当前后端依赖已经在服务器本地环境中完成验证，直接使用现有环境启动更省维护成本
+- 前端是标准静态资源，使用轻量 HTTP 服务即可稳定托管
+- 视觉工具与知识图谱服务已分别具备自己的部署路径，其中 Neo4j 已通过 Docker 部署
+- 应用本身仍在研究原型阶段，当前方案更便于快速调试、迭代和排查问题
+
+因此，项目当前的部署结构可以理解为：
+
+- 应用层：不使用 Docker，直接在服务器环境中常驻运行
+- 知识图谱层：Neo4j 使用 Docker 部署
+- 视觉工具层：独立模型服务单独部署
+
+如果后续需要进一步提升隔离性、可迁移性或自动重启能力，可以再将前后端服务整体封装为 Docker Compose 或 `systemd` 服务。
+
 ## 测试
 
 ```bash
