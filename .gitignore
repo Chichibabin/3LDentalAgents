@@ -10,3 +10,5 @@ frontend/node_modules/
 frontend/dist/
 data/
 *.sqlite3
+chap05.tex
+chap06.tex
