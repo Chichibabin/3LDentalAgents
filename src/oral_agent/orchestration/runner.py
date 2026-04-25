@@ -1,11 +1,16 @@
 from __future__ import annotations
 
+import logging
+
 from oral_agent.agents import build_agents
 from oral_agent.agents.base import EventCallback
 from oral_agent.config import Settings
 from oral_agent.llm import DashScopeClient
 from oral_agent.orchestration.graph import build_graph
 from oral_agent.state import ConversationState, ImageResource
+
+
+logger = logging.getLogger(__name__)
 
 
 def run_turn(
@@ -35,6 +40,7 @@ def run_turn(
 
             knowledge_tool = OralKnowledgeTool(settings)
         except Exception:
+            logger.exception("Failed to initialize Graph-RAG knowledge tool")
             knowledge_tool = None
     agents = build_agents(client, visual_tool, knowledge_tool)
     graph = build_graph(agents, event_callback)

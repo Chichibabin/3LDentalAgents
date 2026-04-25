@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 
 import httpx
 
-from oral_agent.api import create_app
+from oral_agent.api import _resolve_image_file_path, create_app
 from oral_agent.config import AppSettings, LLMSettings, Settings
 
 
@@ -103,6 +103,15 @@ class ApiTestCase(unittest.IsolatedAsyncioTestCase):
         fetched = await self.client.get(image["url"])
         self.assertEqual(fetched.status_code, 200)
         self.assertEqual(fetched.headers["content-type"], "image/png")
+
+    async def test_resolve_image_file_path_remaps_legacy_upload_path(self) -> None:
+        legacy_path = "/home/sjqi/3LDentalAgents/data/uploads/1/conversation-id/image-id.png"
+        current_path = Path(self.temp_dir.name) / "uploads" / "1" / "conversation-id" / "image-id.png"
+        current_path.parent.mkdir(parents=True, exist_ok=True)
+        current_path.write_bytes(b"fake-image-bytes")
+
+        resolved = _resolve_image_file_path(legacy_path, str(Path(self.temp_dir.name) / "uploads"))
+        self.assertEqual(resolved, current_path.resolve())
 
     async def test_state_serializes_visual_observation_cards(self) -> None:
         headers = await self.auth_headers()

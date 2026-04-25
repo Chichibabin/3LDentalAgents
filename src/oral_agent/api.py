@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
@@ -144,7 +145,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         image = service.storage.get_image(int(user["id"]), image_id)
         if image is None:
             raise HTTPException(status_code=404, detail="image_not_found")
-        return FileResponse(image["file_path"], media_type=image["mime_type"], filename=image["file_name"])
+        image_path = _resolve_image_file_path(image["file_path"], service.settings.app.upload_dir)
+        if image_path is None:
+            raise HTTPException(status_code=404, detail="image_file_not_found")
+        return FileResponse(str(image_path), media_type=image["mime_type"], filename=image["file_name"])
 
     @app.delete("/api/images/{image_id}")
     async def delete_image(image_id: str, request: Request) -> dict:
@@ -274,6 +278,24 @@ def _serialize_image(image: dict, request: Request, resolved_token: str = "") ->
         # forwarded host reconstruction.
         "url": f"/api/images/{image.get('image_id', '')}{suffix}",
     }
+
+
+def _resolve_image_file_path(stored_path: str, upload_dir: str) -> Path | None:
+    path = Path(stored_path).expanduser()
+    if path.exists():
+        return path
+
+    parts = path.parts
+    try:
+        uploads_index = next(index for index, part in enumerate(parts) if part == "uploads")
+    except StopIteration:
+        return None
+
+    relative_parts = parts[uploads_index + 1 :]
+    if not relative_parts:
+        return None
+    remapped = Path(upload_dir).expanduser().resolve().joinpath(*relative_parts)
+    return remapped if remapped.exists() else None
 
 
 def _now() -> str:

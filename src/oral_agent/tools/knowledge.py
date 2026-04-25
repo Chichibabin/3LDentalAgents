@@ -36,7 +36,12 @@ class KnowledgeToolError(RuntimeError):
 
 class EntityVectorIndex:
     def __init__(self, npz_path: str):
-        path = Path(npz_path).expanduser().resolve()
+        configured_path = Path(npz_path).expanduser()
+        path = configured_path.resolve()
+        if not path.exists():
+            bundled_path = Path(__file__).resolve().parent / "data" / configured_path.name
+            if bundled_path.exists():
+                path = bundled_path
         if not path.exists():
             raise KnowledgeToolError(f"entity_vector_missing:{path}")
         data = np.load(path)
